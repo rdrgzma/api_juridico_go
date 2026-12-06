@@ -1,5 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import AdminLayout from '../../layouts/AdminLayout';
 
 interface Chave {
@@ -24,6 +25,20 @@ interface Props {
 }
 
 export default function Chaves({ chaves, clientes }: Props) {
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+
+    const filtered = useMemo(
+        () =>
+            chaves.filter((k) => {
+                const ativa = k.revogada_em === null;
+                if (statusFilter === 'ativa' && !ativa) return false;
+                if (statusFilter === 'revogada' && ativa) return false;
+                return matchesSearch(search, [k.nome, k.prefixo, k.cliente?.nome, k.cliente?.email]);
+            }),
+        [chaves, search, statusFilter],
+    );
+
     const form = useForm({
         cliente_id: clientes[0]?.id ?? 0,
         nome: '',
@@ -87,6 +102,25 @@ export default function Chaves({ chaves, clientes }: Props) {
                 </div>
 
                 <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <TableToolbar
+                        search={search}
+                        onSearchChange={setSearch}
+                        placeholder="Pesquisar cliente, nome ou prefixo..."
+                        filters={[
+                            {
+                                key: 'status',
+                                label: 'Status',
+                                value: statusFilter,
+                                onChange: setStatusFilter,
+                                options: [
+                                    { value: 'ativa', label: 'Ativa' },
+                                    { value: 'revogada', label: 'Revogada' },
+                                ],
+                            },
+                        ]}
+                        totalCount={chaves.length}
+                        filteredCount={filtered.length}
+                    />
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                             <thead className="bg-slate-50 text-slate-600">
@@ -100,7 +134,14 @@ export default function Chaves({ chaves, clientes }: Props) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {chaves.map((k) => {
+                                {filtered.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                                            Nenhuma chave encontrada.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filtered.map((k) => {
                                     const ativa = k.revogada_em === null;
                                     return (
                                         <tr key={k.id}>
@@ -140,7 +181,8 @@ export default function Chaves({ chaves, clientes }: Props) {
                                             </td>
                                         </tr>
                                     );
-                                })}
+                                    })
+                                )}
                             </tbody>
                         </table>
                     </div>

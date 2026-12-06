@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import AdminLayout from '../../layouts/AdminLayout';
 import { formatBRL } from '../../lib/csrf';
 
@@ -78,6 +79,20 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
     const [sincLimites, setSincLimites] = useState(true);
     const [sincPerfil, setSincPerfil] = useState(false);
     const [transferindo, setTransferindo] = useState(false);
+    const [tableSearch, setTableSearch] = useState('');
+    const [planoFilter, setPlanoFilter] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+
+    const filteredClientes = useMemo(
+        () =>
+            clientes.filter((c) => {
+                if (planoFilter && c.plano !== planoFilter) return false;
+                if (statusFilter === 'ativo' && !c.ativo) return false;
+                if (statusFilter === 'inativo' && c.ativo) return false;
+                return matchesSearch(tableSearch, [c.nome, c.email, c.empresa, c.plano, c.perfil]);
+            }),
+        [clientes, tableSearch, planoFilter, statusFilter],
+    );
 
     const planoDefault = planos[0] ?? {
         slug: 'basico',
@@ -303,6 +318,32 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <TableToolbar
+                        search={tableSearch}
+                        onSearchChange={setTableSearch}
+                        placeholder="Pesquisa rápida por nome, e-mail ou empresa..."
+                        filters={[
+                            {
+                                key: 'plano',
+                                label: 'Plano',
+                                value: planoFilter,
+                                onChange: setPlanoFilter,
+                                options: planos.map((p) => ({ value: p.slug, label: p.nome })),
+                            },
+                            {
+                                key: 'status',
+                                label: 'Status',
+                                value: statusFilter,
+                                onChange: setStatusFilter,
+                                options: [
+                                    { value: 'ativo', label: 'Ativo' },
+                                    { value: 'inativo', label: 'Inativo' },
+                                ],
+                            },
+                        ]}
+                        totalCount={clientes.length}
+                        filteredCount={filteredClientes.length}
+                    />
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                             <thead className="bg-slate-50 text-slate-600">
@@ -317,7 +358,14 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {clientes.map((c) => {
+                                {filteredClientes.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                                            Nenhum cliente encontrado para este filtro.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredClientes.map((c) => {
                                     const perfil = (c.perfil || 'api') as PerfilCliente;
                                     const meta = PERFIL_META[perfil] ?? PERFIL_META.api;
                                     return (
@@ -401,7 +449,8 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                             </td>
                                         </tr>
                                     );
-                                })}
+                                    })
+                                )}
                             </tbody>
                         </table>
                     </div>
@@ -410,7 +459,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                 {/* Modal Novo / Editar Cliente */}
                 {modalAberto && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+                        <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-base font-semibold text-slate-900">
                                     {editandoId ? 'Editar Cliente' : 'Novo Cliente'}

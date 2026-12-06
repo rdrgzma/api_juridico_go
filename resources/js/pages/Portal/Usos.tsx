@@ -1,4 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
+import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
 
 interface UsoRecord {
@@ -21,6 +23,25 @@ interface Props {
 }
 
 export default function Usos({ usos, somenteCobrados }: Props) {
+    const [search, setSearch] = useState('');
+    const [origemFilter, setOrigemFilter] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+
+    const filtered = useMemo(
+        () =>
+            usos.filter((u) => {
+                const isWeb = u.chave_id === null || u.caminho.startsWith('/portal/web');
+                if (origemFilter === 'web' && !isWeb) return false;
+                if (origemFilter === 'api' && isWeb) return false;
+                const st = u.status ?? 0;
+                if (statusFilter === '2xx' && !(st >= 200 && st < 300)) return false;
+                if (statusFilter === '4xx' && !(st >= 400 && st < 500)) return false;
+                if (statusFilter === '5xx' && !(st >= 500)) return false;
+                return matchesSearch(search, [u.metodo, u.rota, u.caminho, u.ip, st]);
+            }),
+        [usos, search, origemFilter, statusFilter],
+    );
+
     return (
         <>
             <Head title="Histórico de Uso — Portal do Cliente" />
@@ -53,6 +74,36 @@ export default function Usos({ usos, somenteCobrados }: Props) {
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <TableToolbar
+                        search={search}
+                        onSearchChange={setSearch}
+                        placeholder="Pesquisar rota, método, IP ou status..."
+                        filters={[
+                            {
+                                key: 'origem',
+                                label: 'Origem',
+                                value: origemFilter,
+                                onChange: setOrigemFilter,
+                                options: [
+                                    { value: 'web', label: 'Área Web' },
+                                    { value: 'api', label: 'API' },
+                                ],
+                            },
+                            {
+                                key: 'status',
+                                label: 'Status',
+                                value: statusFilter,
+                                onChange: setStatusFilter,
+                                options: [
+                                    { value: '2xx', label: '2xx Sucesso' },
+                                    { value: '4xx', label: '4xx Cliente' },
+                                    { value: '5xx', label: '5xx Servidor' },
+                                ],
+                            },
+                        ]}
+                        totalCount={usos.length}
+                        filteredCount={filtered.length}
+                    />
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                             <thead className="bg-slate-50 text-slate-600">
@@ -67,14 +118,14 @@ export default function Usos({ usos, somenteCobrados }: Props) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {usos.length === 0 ? (
+                                {filtered.length === 0 ? (
                                     <tr>
                                         <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                                             Nenhuma requisição registrada neste filtro.
                                         </td>
                                     </tr>
                                 ) : (
-                                    usos.map((u) => {
+                                    filtered.map((u) => {
                                         const st = u.status ?? 0;
                                         const isWeb = u.chave_id === null || u.caminho.startsWith('/portal/web');
                                         const badgeColor =

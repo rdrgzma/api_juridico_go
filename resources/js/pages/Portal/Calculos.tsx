@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
 import { formatBRL, formatDateBR } from '../../lib/csrf';
 import type { CalculoSalvoRecord } from '../../types/calculo';
@@ -10,6 +11,28 @@ interface Props {
 
 export default function Calculos({ calculos }: Props) {
     const [updatingId, setUpdatingId] = useState<number | null>(null);
+    const [search, setSearch] = useState('');
+    const [indexadorFilter, setIndexadorFilter] = useState('');
+
+    const indexadorOptions = useMemo(() => {
+        const uniq = Array.from(new Set(calculos.map((c) => c.indexador_codigo).filter(Boolean)));
+        return uniq.map((i) => ({ value: i, label: i }));
+    }, [calculos]);
+
+    const filtered = useMemo(
+        () =>
+            calculos.filter((c) => {
+                if (indexadorFilter && c.indexador_codigo !== indexadorFilter) return false;
+                return matchesSearch(search, [
+                    c.numero_processo,
+                    c.uuid,
+                    c.indexador_codigo,
+                    c.data_atualizacao,
+                    c.total_geral,
+                ]);
+            }),
+        [calculos, search, indexadorFilter],
+    );
 
     function handleAtualizarHoje(id: number) {
         setUpdatingId(id);
@@ -40,6 +63,22 @@ export default function Calculos({ calculos }: Props) {
                 </div>
 
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <TableToolbar
+                        search={search}
+                        onSearchChange={setSearch}
+                        placeholder="Pesquisar processo CNJ, UUID, indexador..."
+                        filters={[
+                            {
+                                key: 'indexador',
+                                label: 'Indexador',
+                                value: indexadorFilter,
+                                onChange: setIndexadorFilter,
+                                options: indexadorOptions,
+                            },
+                        ]}
+                        totalCount={calculos.length}
+                        filteredCount={filtered.length}
+                    />
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                             <thead className="bg-slate-50 text-slate-600">
@@ -52,14 +91,16 @@ export default function Calculos({ calculos }: Props) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {calculos.length === 0 ? (
+                                {filtered.length === 0 ? (
                                     <tr>
                                         <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                                            Nenhum cálculo salvo ainda. Emita um laudo na Calculadora para vê-lo aqui.
+                                            {calculos.length === 0
+                                                ? 'Nenhum cálculo salvo ainda. Emita um laudo na Calculadora para vê-lo aqui.'
+                                                : 'Nenhum cálculo corresponde aos filtros aplicados.'}
                                         </td>
                                     </tr>
                                 ) : (
-                                    calculos.map((c) => (
+                                    filtered.map((c) => (
                                         <tr key={c.id}>
                                             <td className="px-4 py-3">
                                                 <p className="font-medium text-slate-900">

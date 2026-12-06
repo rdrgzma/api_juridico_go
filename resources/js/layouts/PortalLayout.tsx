@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 interface SharedUser {
@@ -81,6 +81,29 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
     const erro = page.props.flash?.erro;
     const currentPath = page.url.split('?')[0];
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [collapsed, setCollapsed] = useState(false);
+
+    useEffect(() => {
+        try {
+            if (localStorage.getItem('rj_portal_sidebar_collapsed') === '1') {
+                setCollapsed(true);
+            }
+        } catch {
+            // ignore storage errors
+        }
+    }, []);
+
+    function toggleCollapse() {
+        setCollapsed((prev) => {
+            const next = !prev;
+            try {
+                localStorage.setItem('rj_portal_sidebar_collapsed', next ? '1' : '0');
+            } catch {
+                // ignore
+            }
+            return next;
+        });
+    }
 
     const permiteWeb = portalCliente?.permite_web ?? user?.role === 'admin';
     const permiteAPI = portalCliente?.permite_api ?? true;
@@ -184,107 +207,128 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
         router.post('/logout');
     }
 
-    const sidebarContent = (
-        <div className="flex h-full flex-col">
-            <div className="border-b border-slate-100 px-4 py-4">
-                <Link
-                    href={permiteWeb && !permiteAPI ? '/portal/web' : '/portal'}
-                    className="flex items-center gap-3"
-                    onClick={() => setMobileOpen(false)}
-                >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white shadow-xs">
-                        RJ
-                    </div>
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                            <span className="truncate text-sm font-semibold text-slate-900">
-                                Robô Jurídico
-                            </span>
+    function renderSidebarContent(isCollapsed: boolean) {
+        return (
+            <div className="flex h-full flex-col">
+                <div className={`border-b border-slate-100 py-4 ${isCollapsed ? 'px-3' : 'px-4'}`}>
+                    <Link
+                        href={permiteWeb && !permiteAPI ? '/portal/web' : '/portal'}
+                        className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}
+                        onClick={() => setMobileOpen(false)}
+                        title="Robô Jurídico — Portal do Cliente"
+                    >
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white shadow-xs">
+                            RJ
                         </div>
-                        <span className="block truncate text-[11px] text-slate-500">
-                            Portal do Cliente
-                        </span>
-                    </div>
-                </Link>
-                <div className="mt-3 flex items-center justify-between gap-2">
-                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${perfilInfo.className}`}>
-                        {perfilInfo.label}
-                    </span>
-                    {portalCliente?.plano && (
-                        <span className="truncate rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium uppercase text-slate-600">
-                            {portalCliente.plano}
-                        </span>
+                        {!isCollapsed && (
+                            <div className="min-w-0">
+                                <span className="block truncate text-sm font-semibold text-slate-900">
+                                    Robô Jurídico
+                                </span>
+                                <span className="block truncate text-[11px] text-slate-500">
+                                    Portal do Cliente
+                                </span>
+                            </div>
+                        )}
+                    </Link>
+                    {!isCollapsed && (
+                        <div className="mt-3 flex items-center justify-between gap-2">
+                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${perfilInfo.className}`}>
+                                {perfilInfo.label}
+                            </span>
+                            {portalCliente?.plano && (
+                                <span className="truncate rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium uppercase text-slate-600">
+                                    {portalCliente.plano}
+                                </span>
+                            )}
+                        </div>
                     )}
                 </div>
-            </div>
 
-            <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-                {navGroups.map((group) => (
-                    <div key={group.title}>
-                        <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                            {group.title}
-                        </p>
-                        <div className="space-y-0.5">
-                            {group.items.map((item) => {
-                                const active = isActive(item.href);
-                                return (
-                                    <Link
-                                        key={item.href}
-                                        href={item.href}
-                                        onClick={() => setMobileOpen(false)}
-                                        className={`flex items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-medium transition ${
-                                            active
-                                                ? item.highlight
-                                                    ? 'bg-indigo-600 text-white shadow-xs'
-                                                    : 'bg-slate-900 text-white shadow-xs'
-                                                : item.highlight
-                                                  ? 'bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100'
-                                                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                                        }`}
-                                    >
-                                        {item.icon}
-                                        <span>{item.label}</span>
-                                    </Link>
-                                );
-                            })}
+                <nav className={`flex-1 space-y-5 overflow-y-auto py-4 ${isCollapsed ? 'px-2' : 'px-3'}`}>
+                    {navGroups.map((group) => (
+                        <div key={group.title}>
+                            {!isCollapsed ? (
+                                <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                    {group.title}
+                                </p>
+                            ) : (
+                                <div className="mx-2 mb-2 border-t border-slate-100" />
+                            )}
+                            <div className="space-y-0.5">
+                                {group.items.map((item) => {
+                                    const active = isActive(item.href);
+                                    return (
+                                        <Link
+                                            key={item.href}
+                                            href={item.href}
+                                            title={item.label}
+                                            onClick={() => setMobileOpen(false)}
+                                            className={`flex items-center whitespace-nowrap rounded-xl py-2 text-xs font-medium transition ${
+                                                isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
+                                            } ${
+                                                active
+                                                    ? item.highlight
+                                                        ? 'bg-indigo-600 text-white shadow-xs'
+                                                        : 'bg-slate-900 text-white shadow-xs'
+                                                    : item.highlight
+                                                      ? 'bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100'
+                                                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            {item.icon}
+                                            {!isCollapsed && <span>{item.label}</span>}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
                         </div>
+                    ))}
+                </nav>
+
+                {user && (
+                    <div className="border-t border-slate-100 p-2.5">
+                        <Link
+                            href="/portal/perfil"
+                            title={`${user.name} (${user.email})`}
+                            onClick={() => setMobileOpen(false)}
+                            className={`flex items-center rounded-xl p-2 transition hover:bg-slate-50 ${
+                                isCollapsed ? 'justify-center' : 'gap-2.5'
+                            }`}
+                        >
+                            {user.avatar_url ? (
+                                <img
+                                    src={user.avatar_url}
+                                    alt={user.name}
+                                    className="h-8 w-8 shrink-0 rounded-full border border-slate-200 object-cover"
+                                />
+                            ) : (
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                                    {user.name?.[0]?.toUpperCase() ?? 'U'}
+                                </span>
+                            )}
+                            {!isCollapsed && (
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-xs font-semibold text-slate-900">{user.name}</p>
+                                    <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+                                </div>
+                            )}
+                        </Link>
                     </div>
-                ))}
-            </nav>
-
-            {user && (
-                <div className="border-t border-slate-100 p-3">
-                    <Link
-                        href="/portal/perfil"
-                        onClick={() => setMobileOpen(false)}
-                        className="flex items-center gap-2.5 rounded-xl p-2 transition hover:bg-slate-50"
-                    >
-                        {user.avatar_url ? (
-                            <img
-                                src={user.avatar_url}
-                                alt={user.name}
-                                className="h-8 w-8 shrink-0 rounded-full border border-slate-200 object-cover"
-                            />
-                        ) : (
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
-                                {user.name?.[0]?.toUpperCase() ?? 'U'}
-                            </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-semibold text-slate-900">{user.name}</p>
-                            <p className="truncate text-[11px] text-slate-500">{user.email}</p>
-                        </div>
-                    </Link>
-                </div>
-            )}
-        </div>
-    );
+                )}
+            </div>
+        );
+    }
 
     return (
         <div className="flex min-h-screen bg-slate-50 text-slate-900">
-            {/* Sidebar Desktop */}
-            <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:sticky lg:top-0 lg:block lg:h-screen">
-                {sidebarContent}
+            {/* Sidebar Desktop Retrátil */}
+            <aside
+                className={`hidden shrink-0 border-r border-slate-200 bg-white transition-all duration-200 lg:sticky lg:top-0 lg:block lg:h-screen ${
+                    collapsed ? 'w-[72px]' : 'w-64'
+                }`}
+            >
+                {renderSidebarContent(collapsed)}
             </aside>
 
             {/* Drawer Mobile */}
@@ -295,7 +339,7 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                         onClick={() => setMobileOpen(false)}
                     />
                     <aside className="relative z-10 w-64 max-w-[80vw] bg-white shadow-xl">
-                        {sidebarContent}
+                        {renderSidebarContent(false)}
                     </aside>
                 </div>
             )}
@@ -304,7 +348,7 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
             <div className="flex min-w-0 flex-1 flex-col">
                 <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
                     <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-                        <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
                             <button
                                 type="button"
                                 onClick={() => setMobileOpen(true)}
@@ -312,6 +356,15 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                                 className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 lg:hidden"
                             >
                                 <Icon d="M4 6h16M4 12h16M4 18h16" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={toggleCollapse}
+                                aria-label={collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+                                title={collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+                                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100 lg:inline-flex"
+                            >
+                                <Icon d={collapsed ? 'M13 5l7 7-7 7M5 5l7 7-7 7' : 'M11 19l-7-7 7-7m8 14l-7-7 7-7'} />
                             </button>
                             <span className="truncate text-sm font-semibold text-slate-800">{title}</span>
                         </div>
@@ -342,7 +395,7 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                     </div>
                 </header>
 
-                <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
+                <main className={`mx-auto w-full flex-1 px-4 py-7 sm:px-6 lg:px-8 ${collapsed ? 'max-w-[1440px]' : 'max-w-7xl'}`}>
                     <div className="mb-6">
                         <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
                         {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}

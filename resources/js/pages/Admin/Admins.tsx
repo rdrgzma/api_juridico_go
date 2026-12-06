@@ -1,6 +1,7 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import AdminLayout from '../../layouts/AdminLayout';
 
 interface AdminUser {
@@ -23,6 +24,18 @@ export default function Admins({ admins }: Props) {
     });
 
     const [editingId, setEditingId] = useState<number | null>(null);
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+
+    const filtered = useMemo(
+        () =>
+            admins.filter((a) => {
+                if (statusFilter === 'ativo' && !a.ativo) return false;
+                if (statusFilter === 'inativo' && a.ativo) return false;
+                return matchesSearch(search, [a.name, a.email]);
+            }),
+        [admins, search, statusFilter],
+    );
     const editForm = useForm({
         name: '',
         email: '',
@@ -116,6 +129,25 @@ export default function Admins({ admins }: Props) {
                 </div>
 
                 <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <TableToolbar
+                        search={search}
+                        onSearchChange={setSearch}
+                        placeholder="Pesquisar colaborador por nome ou e-mail..."
+                        filters={[
+                            {
+                                key: 'status',
+                                label: 'Status',
+                                value: statusFilter,
+                                onChange: setStatusFilter,
+                                options: [
+                                    { value: 'ativo', label: 'Ativo' },
+                                    { value: 'inativo', label: 'Inativo' },
+                                ],
+                            },
+                        ]}
+                        totalCount={admins.length}
+                        filteredCount={filtered.length}
+                    />
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                             <thead className="bg-slate-50 text-slate-600">
@@ -128,7 +160,14 @@ export default function Admins({ admins }: Props) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {admins.map((a) => (
+                                {filtered.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                                            Nenhum colaborador encontrado.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filtered.map((a) => (
                                     <tr key={a.id}>
                                         <td className="px-4 py-3 font-semibold text-slate-900">{a.name}</td>
                                         <td className="px-4 py-3 text-slate-700">{a.email}</td>
@@ -167,7 +206,8 @@ export default function Admins({ admins }: Props) {
                                             </div>
                                         </td>
                                     </tr>
-                                ))}
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>

@@ -1,5 +1,6 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
 
 interface Chave {
@@ -26,6 +27,19 @@ export default function Chaves({ chaves }: Props) {
     const page = usePage<FlashProps>();
     const novaChave = typeof page.props.flash?.novaChave === 'string' ? page.props.flash.novaChave : null;
     const [copiada, setCopiada] = useState(false);
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+
+    const filtered = useMemo(
+        () =>
+            chaves.filter((c) => {
+                const ativa = c.revogada_em === null;
+                if (statusFilter === 'ativa' && !ativa) return false;
+                if (statusFilter === 'revogada' && ativa) return false;
+                return matchesSearch(search, [c.nome, c.prefixo]);
+            }),
+        [chaves, search, statusFilter],
+    );
 
     const form = useForm({
         nome: '',
@@ -106,6 +120,25 @@ export default function Chaves({ chaves }: Props) {
                 </div>
 
                 <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <TableToolbar
+                        search={search}
+                        onSearchChange={setSearch}
+                        placeholder="Pesquisar identificação ou prefixo..."
+                        filters={[
+                            {
+                                key: 'status',
+                                label: 'Status',
+                                value: statusFilter,
+                                onChange: setStatusFilter,
+                                options: [
+                                    { value: 'ativa', label: 'Ativa' },
+                                    { value: 'revogada', label: 'Revogada' },
+                                ],
+                            },
+                        ]}
+                        totalCount={chaves.length}
+                        filteredCount={filtered.length}
+                    />
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                             <thead className="bg-slate-50 text-slate-600">
@@ -118,14 +151,16 @@ export default function Chaves({ chaves }: Props) {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {chaves.length === 0 ? (
+                                {filtered.length === 0 ? (
                                     <tr>
                                         <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                                            Nenhuma chave cadastrada ainda. Crie sua primeira chave acima.
+                                            {chaves.length === 0
+                                                ? 'Nenhuma chave cadastrada ainda. Crie sua primeira chave acima.'
+                                                : 'Nenhuma chave corresponde aos filtros aplicados.'}
                                         </td>
                                     </tr>
                                 ) : (
-                                    chaves.map((chave) => {
+                                    filtered.map((chave) => {
                                         const ativa = chave.revogada_em === null;
                                         return (
                                             <tr key={chave.id}>

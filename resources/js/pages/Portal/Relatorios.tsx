@@ -1,5 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
 import { csrfHeaders } from '../../lib/csrf';
 
@@ -72,6 +73,22 @@ const PERIODICIDADE_LABEL: Record<string, string> = {
 export default function Relatorios({ cliente, cota, processosMonitorados, relatorios }: Props) {
     const [detalhe, setDetalhe] = useState<RelatorioDetalhe | null>(null);
     const [loadingDetalhe, setLoadingDetalhe] = useState(false);
+    const [search, setSearch] = useState('');
+    const [origemFilter, setOrigemFilter] = useState('');
+
+    const origemOptions = useMemo(() => {
+        const uniq = Array.from(new Set(relatorios.map((r) => r.origem).filter(Boolean)));
+        return uniq.map((o) => ({ value: o, label: o.toUpperCase() }));
+    }, [relatorios]);
+
+    const filteredRelatorios = useMemo(
+        () =>
+            relatorios.filter((r) => {
+                if (origemFilter && r.origem !== origemFilter) return false;
+                return matchesSearch(search, [r.titulo, r.uuid, r.origem, r.periodicidade]);
+            }),
+        [relatorios, search, origemFilter],
+    );
 
     const gerarForm = useForm({
         titulo: '',
@@ -355,6 +372,23 @@ export default function Relatorios({ cliente, cota, processosMonitorados, relato
                         </h3>
                     </div>
 
+                    <TableToolbar
+                        search={search}
+                        onSearchChange={setSearch}
+                        placeholder="Pesquisar título, UUID ou origem..."
+                        filters={[
+                            {
+                                key: 'origem',
+                                label: 'Origem',
+                                value: origemFilter,
+                                onChange: setOrigemFilter,
+                                options: origemOptions,
+                            },
+                        ]}
+                        totalCount={relatorios.length}
+                        filteredCount={filteredRelatorios.length}
+                    />
+
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                             <thead className="bg-slate-50 text-slate-600">
@@ -367,15 +401,21 @@ export default function Relatorios({ cliente, cota, processosMonitorados, relato
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {relatorios.length === 0 ? (
+                                {filteredRelatorios.length === 0 ? (
                                     <tr>
                                         <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                                            Nenhum relatório gerado ainda. Use o formulário acima ou o endpoint{' '}
-                                            <code>POST /v1/relatorios/processos</code>.
+                                            {relatorios.length === 0 ? (
+                                                <>
+                                                    Nenhum relatório gerado ainda. Use o formulário acima ou o endpoint{' '}
+                                                    <code>POST /v1/relatorios/processos</code>.
+                                                </>
+                                            ) : (
+                                                'Nenhum relatório corresponde aos filtros aplicados.'
+                                            )}
                                         </td>
                                     </tr>
                                 ) : (
-                                    relatorios.map((r) => (
+                                    filteredRelatorios.map((r) => (
                                         <tr key={r.uuid}>
                                             <td className="px-4 py-3">
                                                 <p className="font-semibold text-slate-900">{r.titulo}</p>
