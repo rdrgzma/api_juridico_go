@@ -108,6 +108,8 @@ export default function Agenda({
 }: Props) {
     const [modalOpen, setModalOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
+    const [viewMode, setViewMode] = useState<'mensal' | 'semanal' | 'diaria' | 'lista'>('mensal');
+    const [cursorDate, setCursorDate] = useState<Date>(() => new Date());
     const [search, setSearch] = useState('');
     const [tipoFilter, setTipoFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
@@ -154,8 +156,13 @@ export default function Agenda({
         [eventos, tipoFilter, statusFilter, colabFilter, search, colabMap],
     );
 
-    function openNew() {
+    function openNew(presetDate?: Date, presetHour = 9) {
         setEditId(null);
+        let inicioStr = '';
+        if (presetDate) {
+            const pad = (n: number) => String(n).padStart(2, '0');
+            inicioStr = `${presetDate.getFullYear()}-${pad(presetDate.getMonth() + 1)}-${pad(presetDate.getDate())}T${pad(presetHour)}:00`;
+        }
         form.setData({
             titulo: '',
             tipo: 'audiencia',
@@ -163,12 +170,90 @@ export default function Agenda({
             tribunal: '',
             local_ou_link: '',
             descricao: '',
-            inicio_em: '',
+            inicio_em: inicioStr,
             fim_em: '',
             responsavel_user_id: '',
         });
         setModalOpen(true);
     }
+
+    function dayKey(d: Date): string {
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    const eventsByDay = useMemo(() => {
+        const map = new Map<string, AgendaEvento[]>();
+        filtered.forEach((ev) => {
+            const d = new Date(ev.inicio_em);
+            if (Number.isNaN(d.getTime())) return;
+            const k = dayKey(d);
+            const arr = map.get(k) ?? [];
+            arr.push(ev);
+            map.set(k, arr);
+        });
+        return map;
+    }, [filtered]);
+
+    function navigatePeriod(dir: -1 | 0 | 1) {
+        if (dir === 0) {
+            setCursorDate(new Date());
+            return;
+        }
+        setCursorDate((prev) => {
+            const d = new Date(prev);
+            if (viewMode === 'mensal') {
+                d.setMonth(d.getMonth() + dir);
+            } else if (viewMode === 'semanal') {
+                d.setDate(d.getDate() + dir * 7);
+            } else {
+                d.setDate(d.getDate() + dir);
+            }
+            return d;
+        });
+    }
+
+    const monthDays = useMemo(() => {
+        const year = cursorDate.getFullYear();
+        const month = cursorDate.getMonth();
+        const first = new Date(year, month, 1);
+        const startOffset = first.getDay();
+        const start = new Date(year, month, 1 - startOffset);
+        return Array.from({ length: 42 }, (_, i) => {
+            const d = new Date(start);
+            d.setDate(start.getDate() + i);
+            return d;
+        });
+    }, [cursorDate]);
+
+    const weekDays = useMemo(() => {
+        const start = new Date(cursorDate);
+        start.setDate(cursorDate.getDate() - cursorDate.getDay());
+        return Array.from({ length: 7 }, (_, i) => {
+            const d = new Date(start);
+            d.setDate(start.getDate() + i);
+            return d;
+        });
+    }, [cursorDate]);
+
+    const periodTitle = useMemo(() => {
+        if (viewMode === 'mensal') {
+            return cursorDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+        }
+        if (viewMode === 'semanal') {
+            const s = weekDays[0];
+            const e = weekDays[6];
+            return `${s.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} – ${e.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+        }
+        return cursorDate.toLocaleDateString('pt-BR', {
+            weekday: 'long',
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+        });
+    }, [viewMode, cursorDate, weekDays]);
+
+    const todayStr = dayKey(new Date());
 
     function openEdit(ev: AgendaEvento) {
         setEditId(ev.id);
@@ -306,7 +391,7 @@ export default function Agenda({
                     <div className="flex items-center justify-end lg:col-span-2">
                         <button
                             type="button"
-                            onClick={openNew}
+                            onClick={() => openNew()}
                             className="w-full rounded-xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xs hover:bg-slate-800"
                         >
                             + Novo Compromisso
@@ -314,8 +399,63 @@ export default function Agenda({
                     </div>
                 </div>
 
-                {/* Tabela de Compromissos */}
+                {/* Agenda: Barra de Visualização + Filtros + Conteúdo */}
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                    <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                        <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-medium">
+                            {(
+                                [
+                                    { key: 'mensal', label: 'Mensal' },
+                                    { key: 'semanal', label: 'Semanal' },
+                                    { key: 'diaria', label: 'Diária' },
+                                    { key: 'lista', label: 'Lista' },
+                                ] as const
+                            ).map((tab) => (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    onClick={() => setViewMode(tab.key)}
+                                    className={`rounded-lg px-3 py-1.5 transition ${
+                                        viewMode === tab.key
+                                            ? 'bg-white text-slate-900 shadow-xs'
+                                            : 'text-slate-600 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {viewMode !== 'lista' && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => navigatePeriod(-1)}
+                                    className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    ←
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => navigatePeriod(0)}
+                                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    Hoje
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => navigatePeriod(1)}
+                                    className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    →
+                                </button>
+                                <span className="ml-1 text-xs font-semibold capitalize text-slate-900">
+                                    {periodTitle}
+                                </span>
+                            </div>
+                        )}
+                    </div>
+
                     <TableToolbar
                         search={search}
                         onSearchChange={setSearch}
@@ -364,6 +504,290 @@ export default function Agenda({
                         filteredCount={filtered.length}
                     />
 
+                    {viewMode === 'mensal' && (
+                        <div className="overflow-x-auto p-3">
+                            <div className="min-w-[680px]">
+                                <div className="grid grid-cols-7 border-b border-slate-200 pb-2 text-center text-[11px] font-semibold uppercase text-slate-500">
+                                    {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((w) => (
+                                        <div key={w}>{w}</div>
+                                    ))}
+                                </div>
+                                <div className="mt-1 grid grid-cols-7 gap-1">
+                                    {monthDays.map((d) => {
+                                        const key = dayKey(d);
+                                        const inMonth = d.getMonth() === cursorDate.getMonth();
+                                        const isToday = key === todayStr;
+                                        const dayEvents = eventsByDay.get(key) ?? [];
+                                        return (
+                                            <div
+                                                key={key}
+                                                className={`min-h-[104px] rounded-xl border p-1.5 transition ${
+                                                    isToday
+                                                        ? 'border-indigo-400 bg-indigo-50/40'
+                                                        : inMonth
+                                                          ? 'border-slate-200 bg-white'
+                                                          : 'border-slate-100 bg-slate-50/60 text-slate-400'
+                                                }`}
+                                            >
+                                                <div className="flex items-center justify-between">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setCursorDate(d);
+                                                            setViewMode('diaria');
+                                                        }}
+                                                        className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold ${
+                                                            isToday
+                                                                ? 'bg-indigo-600 text-white'
+                                                                : 'hover:bg-slate-100'
+                                                        }`}
+                                                    >
+                                                        {d.getDate()}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openNew(d)}
+                                                        title="Novo compromisso neste dia"
+                                                        className="rounded px-1 text-[11px] text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                                                    >
+                                                        +
+                                                    </button>
+                                                </div>
+                                                <div className="mt-1 space-y-1">
+                                                    {dayEvents.slice(0, 3).map((ev) => {
+                                                        const tipoMeta = TIPO_LABEL[ev.tipo] ?? TIPO_LABEL.outro;
+                                                        return (
+                                                            <button
+                                                                key={ev.id}
+                                                                type="button"
+                                                                onClick={() => openEdit(ev)}
+                                                                className={`block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[10px] font-medium ${tipoMeta.badge} ${
+                                                                    ev.status === 'concluido' ? 'line-through opacity-60' : ''
+                                                                }`}
+                                                            >
+                                                                {new Date(ev.inicio_em).toLocaleTimeString('pt-BR', {
+                                                                    hour: '2-digit',
+                                                                    minute: '2-digit',
+                                                                })}{' '}
+                                                                {ev.titulo}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                    {dayEvents.length > 3 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setCursorDate(d);
+                                                                setViewMode('diaria');
+                                                            }}
+                                                            className="text-[10px] font-semibold text-indigo-600 hover:underline"
+                                                        >
+                                                            +{dayEvents.length - 3} mais
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {viewMode === 'semanal' && (
+                        <div className="overflow-x-auto p-3">
+                            <div className="grid min-w-[760px] grid-cols-7 gap-2">
+                                {weekDays.map((d) => {
+                                    const key = dayKey(d);
+                                    const isToday = key === todayStr;
+                                    const dayEvents = eventsByDay.get(key) ?? [];
+                                    return (
+                                        <div
+                                            key={key}
+                                            className={`flex min-h-[320px] flex-col rounded-xl border p-2.5 ${
+                                                isToday
+                                                    ? 'border-indigo-400 bg-indigo-50/30'
+                                                    : 'border-slate-200 bg-slate-50/40'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCursorDate(d);
+                                                        setViewMode('diaria');
+                                                    }}
+                                                    className="text-left"
+                                                >
+                                                    <span className="block text-[10px] font-semibold uppercase text-slate-500">
+                                                        {d.toLocaleDateString('pt-BR', { weekday: 'short' })}
+                                                    </span>
+                                                    <span
+                                                        className={`text-sm font-bold ${
+                                                            isToday ? 'text-indigo-600' : 'text-slate-900'
+                                                        }`}
+                                                    >
+                                                        {d.toLocaleDateString('pt-BR', {
+                                                            day: '2-digit',
+                                                            month: '2-digit',
+                                                        })}
+                                                    </span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openNew(d)}
+                                                    className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+                                                >
+                                                    +
+                                                </button>
+                                            </div>
+                                            <div className="mt-2 flex-1 space-y-2">
+                                                {dayEvents.length === 0 ? (
+                                                    <p className="py-6 text-center text-[11px] text-slate-400">
+                                                        Livre
+                                                    </p>
+                                                ) : (
+                                                    dayEvents.map((ev) => {
+                                                        const tipoMeta = TIPO_LABEL[ev.tipo] ?? TIPO_LABEL.outro;
+                                                        return (
+                                                            <div
+                                                                key={ev.id}
+                                                                onClick={() => openEdit(ev)}
+                                                                className="cursor-pointer rounded-xl border border-slate-200 bg-white p-2 text-xs shadow-2xs transition hover:border-indigo-300"
+                                                            >
+                                                                <div className="flex items-center justify-between gap-1">
+                                                                    <span className="font-semibold text-slate-700">
+                                                                        {new Date(ev.inicio_em).toLocaleTimeString('pt-BR', {
+                                                                            hour: '2-digit',
+                                                                            minute: '2-digit',
+                                                                        })}
+                                                                    </span>
+                                                                    <span
+                                                                        className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${tipoMeta.badge}`}
+                                                                    >
+                                                                        {tipoMeta.label}
+                                                                    </span>
+                                                                </div>
+                                                                <p
+                                                                    className={`mt-1 font-semibold text-slate-900 ${
+                                                                        ev.status === 'concluido' ? 'line-through opacity-60' : ''
+                                                                    }`}
+                                                                >
+                                                                    {ev.titulo}
+                                                                </p>
+                                                                {ev.numero_processo && (
+                                                                    <p className="mt-0.5 truncate font-mono text-[10px] text-indigo-700">
+                                                                        {ev.numero_processo}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    {viewMode === 'diaria' && (
+                        <div className="divide-y divide-slate-100 p-4">
+                            {Array.from({ length: 15 }, (_, idx) => idx + 7).map((hour) => {
+                                const dayEvents = (eventsByDay.get(dayKey(cursorDate)) ?? []).filter(
+                                    (ev) => new Date(ev.inicio_em).getHours() === hour,
+                                );
+                                const hourLabel = `${String(hour).padStart(2, '0')}:00`;
+                                return (
+                                    <div key={hour} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-start">
+                                        <div className="flex w-24 shrink-0 items-center justify-between sm:block">
+                                            <span className="font-mono text-xs font-semibold text-slate-500">
+                                                {hourLabel}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => openNew(cursorDate, hour)}
+                                                className="text-[11px] font-medium text-indigo-600 hover:underline sm:mt-1 sm:block"
+                                            >
+                                                + Agendar
+                                            </button>
+                                        </div>
+                                        <div className="flex-1 space-y-2">
+                                            {dayEvents.map((ev) => {
+                                                const tipoMeta = TIPO_LABEL[ev.tipo] ?? TIPO_LABEL.outro;
+                                                const stMeta = STATUS_LABEL[ev.status] ?? STATUS_LABEL.agendado;
+                                                const resp = ev.responsavel_user_id
+                                                    ? colabMap.get(ev.responsavel_user_id)
+                                                    : null;
+                                                return (
+                                                    <div
+                                                        key={ev.id}
+                                                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs"
+                                                    >
+                                                        <div>
+                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${tipoMeta.badge}`}>
+                                                                    {tipoMeta.label}
+                                                                </span>
+                                                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${stMeta.badge}`}>
+                                                                    {stMeta.label}
+                                                                </span>
+                                                                <span className="font-semibold text-slate-900">
+                                                                    {ev.titulo}
+                                                                </span>
+                                                            </div>
+                                                            <p className="mt-1 text-[11px] text-slate-500">
+                                                                {new Date(ev.inicio_em).toLocaleTimeString('pt-BR', {
+                                                                    hour: '2-digit',
+                                                                    minute: '2-digit',
+                                                                })}{' '}
+                                                                –{' '}
+                                                                {new Date(ev.fim_em).toLocaleTimeString('pt-BR', {
+                                                                    hour: '2-digit',
+                                                                    minute: '2-digit',
+                                                                })}
+                                                                {ev.numero_processo ? ` · ${ev.numero_processo}` : ''}
+                                                                {ev.local_ou_link ? ` · ${ev.local_ou_link}` : ''}
+                                                                {resp ? ` · ${resp.name}` : ''}
+                                                            </p>
+                                                        </div>
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <a
+                                                                href={googleCalendarLink(ev)}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                                            >
+                                                                Google
+                                                            </a>
+                                                            <a
+                                                                href={outlookCalendarLink(ev)}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                                            >
+                                                                Outlook
+                                                            </a>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEdit(ev)}
+                                                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                                            >
+                                                                Editar
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    {viewMode === 'lista' && (
                     <div className="overflow-x-auto">
                         <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                             <thead className="bg-slate-50 text-slate-600">
@@ -504,6 +928,7 @@ export default function Agenda({
                             </tbody>
                         </table>
                     </div>
+                    )}
                 </div>
 
                 {/* Modal Criar / Editar Compromisso */}
