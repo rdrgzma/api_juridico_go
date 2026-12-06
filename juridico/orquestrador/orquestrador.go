@@ -15,11 +15,14 @@ import (
 )
 
 const (
-	ValidadeDataJud       = 6 * time.Hour
-	ValidadeDataJudFalha  = 2 * time.Minute
-	ValidadeDiario        = 30 * time.Minute
-	orcamentoRapidoDJMS   = 2200 * time.Millisecond
-	orcamentoSemDJENMS    = 8000 * time.Millisecond
+	ValidadeDataJud      = 6 * time.Hour
+	ValidadeDataJudFalha = 2 * time.Minute
+	ValidadeDiario       = 30 * time.Minute
+	ValidadeDJENFalha    = 45 * time.Second
+	ValidadeConsulta     = 3 * time.Minute
+	orcamentoRapidoDJMS  = 2200 * time.Millisecond
+	orcamentoDJENMS      = 2500 * time.Millisecond
+	orcamentoSemDJENMS   = 7000 * time.Millisecond
 )
 
 type Orquestrador struct {
@@ -36,11 +39,53 @@ func NovoOrquestrador(dj *datajud.ClienteDataJud, com *comunica.ClienteComunica,
 	}
 }
 
+// InvalidarCacheProcesso limpa todos os níveis de cache para o número CNJ informado (usado em sincronização manual).
+func (o *Orquestrador) InvalidarCacheProcesso(numero string) {
+	if o == nil || o.cache == nil {
+		return
+	}
+	parsed := cnj.Parse(numero)
+	if !parsed.Valido {
+		return
+	}
+	d := parsed.Digitos
+	for _, k := range []string{
+		"datajud:" + d,
+		"datajud_backoff:" + d,
+		"diario:" + d,
+		"djen_backoff:" + d,
+		"consulta:completo:true:" + d,
+		"consulta:completo:false:" + d,
+		"consulta:rapido:true:" + d,
+		"consulta:rapido:false:" + d,
+	} {
+		o.cache.Definir(k, nil, -time.Second)
+	}
+}
+
+type consultaCacheSnapshot struct {
+	proc   *domain.Processo
+	avisos []string
+}
+
 func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero string, comPublicacoes bool, modo string) (*domain.Processo, []string, error) {
 	inicioConsulta := time.Now()
 	procCNJ := cnj.Parse(numero)
 	if !procCNJ.Valido {
 		return nil, nil, domain.ErrNumeroInvalido
+	}
+
+	if modo != "rapido" {
+		modo = "completo"
+	}
+
+	consultaKey := fmt.Sprintf("consulta:%s:%t:%s", modo, comPublicacoes, procCNJ.Digitos)
+	if cached, ok := o.cache.Obter(consultaKey); ok {
+		if snap, valid := cached.(consultaCacheSnapshot); valid && snap.proc != nil {
+			procClone := *snap.proc
+			avisosCopy := append([]string(nil), snap.avisos...)
+			return &procClone, avisosCopy, nil
+		}
 	}
 
 	avisos := []string{}
@@ -55,26 +100,33 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 			return nil, nil, nil
 		}
 		proc := o.montarProcessoDasPublicacoes(procCNJ, pubs)
+		procClone := *proc
+		o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone}, ValidadeConsulta)
 		return proc, avisos, nil
 	}
 
-	// Se o DataJud já estiver em cache, retorna instantaneamente sem precisar de timeout
+	// Se o DataJud ou DJEN já estiver em cache, evita esperas desnecessárias
 	djChave := fmt.Sprintf("datajud:%s", procCNJ.Digitos)
 	backoffChave := fmt.Sprintf("datajud_backoff:%s", procCNJ.Digitos)
 	_, djEmCache := o.cache.Obter(djChave)
 	valBackoff, emBackoff := o.cache.Obter(backoffChave)
 	backoffAtivo := emBackoff && valBackoff == true
 
-	// Modo completo: DataJud e DJEN em paralelo com orçamento total de tempo e backoff em falhas
+	djenChave := fmt.Sprintf("diario:%s", procCNJ.Digitos)
+	djenBackoffChave := fmt.Sprintf("djen_backoff:%s", procCNJ.Digitos)
+	_, djenEmCache := o.cache.Obter(djenChave)
+	valDjenBackoff, emDjenBackoff := o.cache.Obter(djenBackoffChave)
+	djenBackoffAtivo := emDjenBackoff && valDjenBackoff == true
+
+	// Dispara DataJud e DJEN em paralelo para eliminar bloqueio sequencial caso o DJEN esteja lento
 	type resDJ struct {
 		proc *domain.Processo
 		err  error
 	}
 	chDJ := make(chan resDJ, 1)
-
 	go func() {
-		// Usa contexto desacoplado do cancelamento imediato para aquecer o cache em background caso o fast-fallback retorne antes
-		ctxBg, cancelBg := context.WithTimeout(context.WithoutCancel(ctx), 18*time.Second)
+		// Contexto desacoplado permite concluir aquecimento de cache em background se o retorno rápido ocorrer antes
+		ctxBg, cancelBg := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancelBg()
 		p, err := o.buscarDataJudComCache(ctxBg, procCNJ.Formatado, procCNJ.Digitos)
 		if err == nil && p != nil {
@@ -83,16 +135,55 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		chDJ <- resDJ{proc: p, err: err}
 	}()
 
+	type resDJEN struct {
+		pubs []domain.Publicacao
+		err  error
+	}
+	var chCom chan resDJEN
+	if comPublicacoes {
+		chCom = make(chan resDJEN, 1)
+		go func() {
+			ctxBg, cancelBg := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
+			defer cancelBg()
+			pubs, err := o.buscarDJENComCache(ctxBg, procCNJ.Digitos)
+			if err == nil {
+				o.cache.Definir(djenBackoffChave, false, 1*time.Millisecond)
+			}
+			chCom <- resDJEN{pubs: pubs, err: err}
+		}()
+	}
+
 	var pubsDJEN []domain.Publicacao
 	var errDJEN error
+	djenConcluido := !comPublicacoes
+
 	if comPublicacoes {
-		pubsDJEN, errDJEN = o.buscarDJENComCache(ctx, procCNJ.Digitos)
+		if djenEmCache {
+			r := <-chCom
+			pubsDJEN, errDJEN = r.pubs, r.err
+			djenConcluido = true
+		} else if djenBackoffAtivo {
+			// DJEN falhou recentemente: não trava o usuário esperando novas tentativas agora
+			djenConcluido = true
+		} else {
+			esperaCom := orcamentoDJENMS
+			select {
+			case r := <-chCom:
+				pubsDJEN, errDJEN = r.pubs, r.err
+				djenConcluido = true
+			case <-time.After(esperaCom):
+				o.cache.Definir(djenBackoffChave, true, ValidadeDJENFalha)
+				avisos = append(avisos, "O diário eletrônico (DJEN) demorou além do limite rápido e segue sincronizando em segundo plano.")
+			case <-ctx.Done():
+				return nil, nil, ctx.Err()
+			}
+		}
 	}
 
 	var procDataJud *domain.Processo
 	var errDataJud error
 
-	// Verifica se DataJud já está pronto ou em cache antes de qualquer espera
+	// Verifica se DataJud já está pronto ou em cache antes de aguardar orçamento restante
 	select {
 	case r := <-chDJ:
 		procDataJud = r.proc
@@ -122,11 +213,21 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		}
 	}
 
+	// Se o DJEN acabou respondendo enquanto aguardávamos o DataJud, recolhe sem esperar
+	if !djenConcluido && chCom != nil {
+		select {
+		case r := <-chCom:
+			pubsDJEN, errDJEN = r.pubs, r.err
+		default:
+		}
+	}
+
 	if errDataJud != nil {
 		o.cache.Definir(backoffChave, true, ValidadeDataJudFalha)
 		avisos = append(avisos, "O DataJud não respondeu a tempo, então o histórico profundo de andamentos ficou de fora.")
 	}
 	if errDJEN != nil && comPublicacoes {
+		o.cache.Definir(djenBackoffChave, true, ValidadeDJENFalha)
 		avisos = append(avisos, "O diário eletrônico (DJEN) não respondeu, então as publicações ficaram de fora.")
 	}
 
@@ -138,6 +239,10 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 	// Apenas o DJEN encontrou (ou respondeu dentro do SLA rápido)
 	if procDataJud == nil && len(pubsDJEN) > 0 {
 		proc := o.montarProcessoDasPublicacoes(procCNJ, pubsDJEN)
+		if len(avisos) == 0 {
+			procClone := *proc
+			o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone}, ValidadeConsulta)
+		}
 		return proc, avisos, nil
 	}
 
@@ -145,6 +250,10 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 	procFinal := *procDataJud
 	if len(pubsDJEN) > 0 {
 		o.juntarPublicacoes(&procFinal, pubsDJEN)
+	}
+	if len(avisos) == 0 {
+		procClone := procFinal
+		o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone}, ValidadeConsulta)
 	}
 
 	return &procFinal, avisos, nil

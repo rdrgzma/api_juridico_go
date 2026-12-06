@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/web"
 
-	"app/services"
+	"app/support/buildinfo"
 )
 
 //go:embed openapi.json
@@ -50,9 +50,13 @@ const swaggerUIHTML = `<!DOCTYPE html>
 </html>`
 
 func Show(r *web.Request) *web.Response {
+	info := buildinfo.Current()
 	return web.JSON(map[string]any{
-		"ok":     true,
-		"versao": services.From(r).Versao,
+		"ok":         true,
+		"versao":     info.Versao,
+		"commit":     info.Commit,
+		"built_at":   info.BuiltAt,
+		"go_version": info.GoVersion,
 	})
 }
 

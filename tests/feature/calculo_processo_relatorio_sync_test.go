@@ -188,3 +188,11 @@ func TestVinculoCalculoProcessoRelatorioESincronizacaoViaConsulta(t *testing.T) 
 		AssertOK().
 		AssertInertia("Portal/ProcessoDetalhe")
 }
+
+func TestSaudeExibeVersaoBuildInfo(t *testing.T) {
+	client := tests.New(t)
+	client.GetJSON("/saude").
+		AssertOK().
+		AssertJSONPath("ok", true).
+		AssertJSONPath("versao", "2.1.0")
+}

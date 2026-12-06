@@ -1147,13 +1147,8 @@ func SincronizarMovimentacoes(r *web.Request) *web.Response {
 	}
 
 	// Sincronização manual na carteira deve buscar movimentos frescos na fonte ao invés de reaproveitar cache antigo
-	if svcs := services.From(r); svcs != nil && svcs.Cache != nil {
-		if parsed := cnj.Parse(proc.NumeroCNJ); parsed.Valido {
-			svcs.Cache.Definir("datajud:"+parsed.Digitos, nil, -time.Second)
-			if modo == "completo" {
-				svcs.Cache.Definir("djen:"+parsed.Digitos, nil, -time.Second)
-			}
-		}
+	if svcs := services.From(r); svcs != nil && svcs.Orquestrador != nil {
+		svcs.Orquestrador.InvalidarCacheProcesso(proc.NumeroCNJ)
 	}
 
 	novas, tempoMs, autoMsg, avisos := sincronizarProcessoInterno(r, &proc, proc.ClienteAdvogadoID == nil, proc.PoloCliente, modo)

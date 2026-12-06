@@ -1,0 +1,76 @@
+name: CI — Testes & Build
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*.*.*"]
+  pull_request:
+    branches: ["main"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: TypeScript & Vite Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Instalar dependências JS
+        run: npm ci
+
+      - name: Verificar tipos TypeScript
+        run: npm run types:check
+
+      - name: Compilar assets (Vite)
+        run: npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-build
+          path: public/build
+          retention-days: 3
+
+  backend:
+    name: Go Vet, Testes & Binário
+    runs-on: ubuntu-latest
+    needs: [frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Baixar assets compilados
+        uses: actions/download-artifact@v4
+        with:
+          name: public-build
+          path: public/build
+
+      - name: Análise estática (go vet)
+        run: go vet ./...
+
+      - name: Suíte de testes automatizados
+        run: go test -race -count=1 ./actions/... ./support/... ./juridico/... ./tests/feature/...
+
+      - name: Compilar binário com metadados de versão
+        run: |
+          APP_VER="$(cat VERSION | tr -d '[:space:]')"
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            APP_VER="${GITHUB_REF_NAME#v}"
+          fi
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          go build -trimpath \
+            -ldflags "-s -w -X app/support/buildinfo.Version=${APP_VER} -X app/support/buildinfo.Commit=${SHORT_SHA} -X app/support/buildinfo.BuiltAt=${BUILT_AT}" \
+            -o robo-juridico .
+          ./robo-juridico --help >/dev/null || true

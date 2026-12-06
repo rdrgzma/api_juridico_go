@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -46,12 +47,13 @@ func (r *RespostaHTTP) OK() bool {
 
 type ClienteHTTP struct {
 	clientePadrao  *http.Client
+	proxyClients   sync.Map // map[string]*http.Client para reutilizar túneis TCP/TLS por proxy
 	UserAgentExtra string
 }
 
 func NovoClienteHTTP(timeout time.Duration, userAgentExtra string) *ClienteHTTP {
 	dialer := &net.Dialer{
-		Timeout:   5 * time.Second,
+		Timeout:   4 * time.Second,
 		KeepAlive: 30 * time.Second,
 	}
 	transport := &http.Transport{
@@ -60,7 +62,7 @@ func NovoClienteHTTP(timeout time.Duration, userAgentExtra string) *ClienteHTTP 
 		MaxIdleConns:          200,
 		MaxIdleConnsPerHost:   50,
 		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   5 * time.Second,
+		TLSHandshakeTimeout:   4 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
 	}
 	return &ClienteHTTP{
@@ -70,6 +72,35 @@ func NovoClienteHTTP(timeout time.Duration, userAgentExtra string) *ClienteHTTP 
 		},
 		UserAgentExtra: userAgentExtra,
 	}
+}
+
+func (c *ClienteHTTP) clientForProxy(proxyURL string) (*http.Client, error) {
+	if cached, ok := c.proxyClients.Load(proxyURL); ok {
+		return cached.(*http.Client), nil
+	}
+	pURL, err := url.Parse(proxyURL)
+	if err != nil {
+		return nil, fmt.Errorf("proxy url inválida: %w", err)
+	}
+	dialer := &net.Dialer{
+		Timeout:   4 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}
+	tr := &http.Transport{
+		Proxy:                 http.ProxyURL(pURL),
+		DialContext:           dialer.DialContext,
+		MaxIdleConns:          50,
+		MaxIdleConnsPerHost:   20,
+		IdleConnTimeout:       60 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
+	cl := &http.Client{
+		Timeout:   c.clientePadrao.Timeout,
+		Transport: tr,
+	}
+	actual, _ := c.proxyClients.LoadOrStore(proxyURL, cl)
+	return actual.(*http.Client), nil
 }
 
 func (c *ClienteHTTP) CabecalhosNavegador(origem, referer string) http.Header {
@@ -123,21 +154,11 @@ func (c *ClienteHTTP) Get(ctx context.Context, endpoint string, params url.Value
 
 	client := c.clientePadrao
 	if proxyURL != "" {
-		pURL, err := url.Parse(proxyURL)
+		proxyClient, err := c.clientForProxy(proxyURL)
 		if err != nil {
-			return nil, fmt.Errorf("proxy url inválida: %w", err)
+			return nil, err
 		}
-		tr := &http.Transport{
-			Proxy:                 http.ProxyURL(pURL),
-			TLSHandshakeTimeout:   8 * time.Second,
-			ExpectContinueTimeout: 1 * time.Second,
-			DisableKeepAlives:     true,
-		}
-		defer tr.CloseIdleConnections()
-		client = &http.Client{
-			Timeout:   c.clientePadrao.Timeout,
-			Transport: tr,
-		}
+		client = proxyClient
 	}
 
 	resp, err := client.Do(req)

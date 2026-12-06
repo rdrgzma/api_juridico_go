@@ -72,11 +72,11 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 	headers.Set("Authorization", fmt.Sprintf("ApiKey %s", c.apiKey))
 
 	var ultimaResp *network.RespostaHTTP
-	espera := 250 * time.Millisecond
+	espera := 150 * time.Millisecond
 
 	timeoutTentativa := c.timeout
-	if timeoutTentativa > 8*time.Second {
-		timeoutTentativa = 8 * time.Second
+	if timeoutTentativa > 6*time.Second {
+		timeoutTentativa = 6 * time.Second
 	}
 
 	for tentativa := 1; tentativa <= c.tentativas; tentativa++ {
@@ -90,6 +90,9 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 		if err == nil && resp != nil {
 			if resp.StatusCode == http.StatusOK {
 				return c.montarProcesso(resp.Body, procCNJ)
+			}
+			if resp.StatusCode == http.StatusNotFound {
+				return nil, nil
 			}
 			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 				return nil, domain.NovoErroAPI(http.StatusServiceUnavailable, "fonte_indisponivel", "DataJud: chave de API recusada pelo CNJ")

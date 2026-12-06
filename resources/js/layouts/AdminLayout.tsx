@@ -17,6 +17,11 @@ interface SharedProps {
         novaChave?: string | null;
         novoTokenCRM?: string | null;
     };
+    appBuild?: {
+        versao?: string;
+        commit?: string;
+        built_at?: string;
+    };
     [key: string]: unknown;
 }
 
@@ -262,6 +267,18 @@ export default function AdminLayout({ title, subtitle, children }: AdminLayoutPr
                                 </div>
                             )}
                         </div>
+                        {!isCollapsed && page.props.appBuild?.versao && (
+                            <p
+                                title={
+                                    page.props.appBuild.built_at
+                                        ? `Build ${page.props.appBuild.commit} em ${page.props.appBuild.built_at}`
+                                        : `Commit ${page.props.appBuild.commit}`
+                                }
+                                className="mt-2 truncate font-mono text-[10px] text-slate-500"
+                            >
+                                v{page.props.appBuild.versao} · {page.props.appBuild.commit || 'dev'}
+                            </p>
+                        )}
                     </div>
                 )}
             </div>

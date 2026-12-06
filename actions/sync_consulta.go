@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"app/juridico/cnj"
@@ -54,14 +55,18 @@ func SincronizarMovimentacoesEmProcExistente(ctx context.Context, proc *models.P
 		return 0
 	}
 
+	metaChanged := false
 	if proc.Titulo == "" && apiProc.Titulo != "" {
 		proc.Titulo = apiProc.Titulo
+		metaChanged = true
 	}
 	if proc.Tribunal == "" && apiProc.Tribunal != "" {
 		proc.Tribunal = apiProc.Tribunal
+		metaChanged = true
 	}
 	if proc.ValorCausaCentavos == 0 && apiProc.ValorCausa != nil && *apiProc.ValorCausa > 0 {
 		proc.ValorCausaCentavos = int64(*apiProc.ValorCausa * 100)
+		metaChanged = true
 	}
 	if strings.TrimSpace(proc.PartesJSON) == "" || proc.PartesJSON == "[]" {
 		var partes []syncedParte
@@ -86,17 +91,21 @@ func SincronizarMovimentacoesEmProcExistente(ctx context.Context, proc *models.P
 		if len(partes) > 0 {
 			if raw, err := json.Marshal(partes); err == nil {
 				proc.PartesJSON = string(raw)
+				metaChanged = true
 			}
 		}
 	}
 
-	now := time.Now().UTC()
-	proc.UltimoSincronizadoEm = &now
-	_ = model.Save(ctx, proc)
-
-	existentes, _ := model.Query[models.ProcessoMovimentacao]().
-		WhereEq("processo_juridico_id", proc.ID).
-		Get(ctx)
+	type movKeyRow struct {
+		IDExterno     string `db:"id_externo"`
+		DataFormatada string `db:"data_formatada"`
+		Descricao     string `db:"descricao"`
+	}
+	existentes, _ := db.Select[movKeyRow](ctx, `
+		SELECT id_externo, data_formatada, descricao
+		FROM processo_movimentacoes
+		WHERE processo_juridico_id = ?
+	`, proc.ID)
 
 	jaExiste := make(map[string]bool, len(existentes)*2)
 	for _, ex := range existentes {
@@ -148,6 +157,12 @@ func SincronizarMovimentacoesEmProcExistente(ctx context.Context, proc *models.P
 			}
 			jaExiste[k2] = true
 		}
+	}
+
+	now := time.Now().UTC()
+	if metaChanged || novas > 0 || proc.UltimoSincronizadoEm == nil || now.Sub(*proc.UltimoSincronizadoEm) >= 2*time.Minute {
+		proc.UltimoSincronizadoEm = &now
+		_ = model.Save(ctx, proc)
 	}
 
 	return novas

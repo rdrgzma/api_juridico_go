@@ -258,7 +258,7 @@ func (p *ProxyPool) ExecutarComCorrida(ctx context.Context, cliente *ClienteHTTP
 		var ultimaResposta *RespostaHTTP
 		var recebidos int
 
-		timer := time.NewTimer(15 * time.Second)
+		timer := time.NewTimer(8 * time.Second)
 		for recebidos < len(lote) {
 			select {
 			case <-ctx.Done():

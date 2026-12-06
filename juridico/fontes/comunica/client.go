@@ -74,6 +74,9 @@ func (c *ClienteComunica) buscar(ctx context.Context, params url.Values) ([]doma
 	var err error
 
 	for tentativa := 1; tentativa <= c.tentativas; tentativa++ {
+		if ctx.Err() != nil {
+			return nil, 0, ctx.Err()
+		}
 		ctxReq, cancel := context.WithTimeout(ctx, c.timeout)
 		if c.proxyPool != nil && c.proxyPool.TemProxies() {
 			resp, err = c.proxyPool.ExecutarComCorrida(ctxReq, c.httpCliente, c.baseURL, params, cabecalhos)
@@ -96,13 +99,16 @@ func (c *ClienteComunica) buscar(ctx context.Context, params url.Values) ([]doma
 			if resp.StatusCode == 400 || resp.StatusCode == 404 {
 				return []domain.Publicacao{}, 0, nil
 			}
+			if resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 422 {
+				break
+			}
 		}
 
 		if tentativa < c.tentativas {
 			select {
 			case <-ctx.Done():
 				return nil, 0, ctx.Err()
-			case <-time.After(500 * time.Millisecond):
+			case <-time.After(150 * time.Millisecond):
 			}
 		}
 	}

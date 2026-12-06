@@ -24,6 +24,7 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/support/buildinfo"
 )
 
 func Options() laravel.Options {
@@ -128,5 +129,6 @@ func share(r *web.Request) (inertia.Props, error) {
 			"user": user,
 		},
 		"portalCliente": portalCliente,
+		"appBuild":      buildinfo.Current(),
 	}, nil
 }

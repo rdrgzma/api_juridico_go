@@ -1,0 +1,104 @@
+name: CD — Deploy & Controle de Versões
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag (ex: v2.1.0) ou commit SHA para implantar / fazer rollback"
+        required: false
+        default: "main"
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Verificação Pré-Deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Typecheck e Build Frontend
+        run: |
+          npm ci
+          npm run types:check
+          npm run build
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Go Vet e Testes
+        run: |
+          go vet ./...
+          go test -count=1 ./actions/... ./support/... ./juridico/... ./tests/feature/...
+
+  release:
+    name: Publicar GitHub Release (Tag)
+    needs: [verify]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Criar GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            VERSION
+            CHANGELOG.md
+
+  deploy:
+    name: Deploy em Produção (VPS)
+    needs: [verify]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar Secrets da VPS
+        id: check_secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -n "$VPS_HOST" ] && [ -n "$VPS_SSH_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deploy automático via GitHub Actions aguardando secrets VPS_HOST e VPS_SSH_KEY em Settings -> Secrets and variables -> Actions."
+          fi
+
+      - name: Implantar na VPS via SSH com Healthcheck & Rollback Automático
+        if: steps.check_secrets.outputs.enabled == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER || 'root' }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          command_timeout: 10m
+          script: |
+            set -euo pipefail
+            TARGET_REF="${{ inputs.ref || github.ref_name }}"
+            cd /var/www/api_juridico_go
+            git fetch --tags origin
+            if git rev-parse --verify "origin/${TARGET_REF}" >/dev/null 2>&1; then
+              git checkout -f "origin/${TARGET_REF}"
+            else
+              git checkout -f "${TARGET_REF}"
+            fi
+            bash scripts/deploy.sh "${TARGET_REF}"

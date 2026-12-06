@@ -17,6 +17,7 @@ import (
 	"app/juridico/network"
 	"app/juridico/orquestrador"
 	"app/juridico/webhooks"
+	"app/support/buildinfo"
 )
 
 const defaultDataJudAPIKey = "cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw=="
@@ -36,7 +37,7 @@ type Services struct {
 }
 
 func New(env *config.Env, app *laravel.App) Services {
-	versao := env.String("API_VERSAO", "2.0.0")
+	versao := env.String("API_VERSAO", buildinfo.Current().Versao)
 	dataJudKey := env.String("DATAJUD_API_KEY", defaultDataJudAPIKey)
 	dataJudTimeout := time.Duration(env.Int("DATAJUD_TIMEOUT", 90)) * time.Second
 	dataJudTentativas := env.Int("DATAJUD_TENTATIVAS", 3)
