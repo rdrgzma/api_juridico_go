@@ -1,34 +1,361 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Robô Jurídico — Plataforma Unificada em Laravel for Go
 
-## About Laravel
+Plataforma jurídica full-stack unificada construída em **Laravel for Go** (`go.laravel.com`) + **Inertia.js v3** + **React 19** + **TypeScript** + **Tailwind CSS v4** + **SQLite**.
 
-Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+Reúne em um único binário Go de alta performance:
+- **API REST Jurídica (`/v1/*`)** com documentação Swagger (`/docs` e `/openapi.json`), rate limit por minuto e cota mensal atômica;
+- **Calculadora Judicial Pública (Lead Magnet)** com emissão de **Laudo A4 certificado com QR Code** e página pública de validação (`/validar/{uuid}`);
+- **Portal do Cliente (`/portal`)** com suporte a perfis **`API`**, **`Cliente Web`** (todos os recursos da API no painel visual, sem código) e **`Web + API`**;
+- **Relatórios de Processos (`/portal/relatorios` e `/v1/relatorios/*`)** com exportação nativa em **PDF**, retorno em **JSON**, controle de cota por plano e geração automática periódica (diária, semanal, quinzenal ou mensal);
+- **Painel Administrativo (`/admin`)** com gestão de **Planos** (criação, edição e transferência de clientes individual ou em lote), **Clientes/Perfis**, **Chaves API**, **CRM Kanban com fluxos personalizáveis**, **API de Automações do CRM (`/v1/crm/*`)**, **Usos Globais** e **Auditoria**.
 
-- [Simple, fast routing engine](https://laravel.com/go/docs/routing).
-- Expressive [request validation](https://laravel.com/go/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/go/docs/session) and [cache](https://laravel.com/go/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/go/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/go/docs/migrations).
-- [Robust background job processing](https://laravel.com/go/docs/queues).
-- [Concurrent task management](https://laravel.com/go/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/go/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/go/docs/broadcasting).
-- Modern full-stack frontend integration with [Inertia](https://laravel.com/go/docs/inertia).
+---
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Stack Tecnológica
 
-## Learning Laravel
+- **Backend**: Go 1.24+ · `go.laravel.com` · SQLite (`storage/database.sqlite`)
+- **Frontend**: React 19 · TypeScript · Inertia.js v3 · Tailwind CSS v4 · Vite+ (`vp`)
+- **PDF & QR Code**: Geradores 100% nativos em Go puro (`support/pdf` e `support/qrcode`), sem necessidade de Chrome/Puppeteer ou CGO
+- **Cálculos Financeiros**: Precisão decimal exata com `github.com/shopspring/decimal`
 
-Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).
+---
 
-## Code of Conduct
+## Principais Módulos e Rotas
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### 1. Público & Documentação
+| Rota | Descrição |
+| --- | --- |
+| `GET /` e `/calculadora` | Calculadora Judicial Pública (liquidação, importação/exportação CSV/XLSX, auto-fill CNJ) |
+| `GET /laudo/{uuid}/imprimir` | Laudo Pericial A4 pronto para impressão com QR Code de autenticidade |
+| `GET /validar/{uuid}` | Verificação pública da assinatura SHA-256 do laudo |
+| `GET /saude` | Healthcheck JSON (`{"ok":true,"versao":"2.0.0"}`) |
+| `GET /docs` e `/openapi.json` | Documentação Swagger UI e especificação OpenAPI |
+| `GET /login` | Autenticação unificada (redireciona Admin → `/admin`, Cliente Web → `/portal/web`, API/Ambos → `/portal`) |
 
-## Security Vulnerabilities
+### 2. Portal do Cliente (`/portal`)
+- **`/portal`** — Meu Plano, Cota Mensal e gráfico de consumo (14 dias)
+- **`/portal/web`** — **Área Web Jurídica** (perfis `web` e `ambos`):
+  - `/portal/web/processos` — Validador CNJ, existência rápida e consulta completa DataJud + DJEN
+  - `/portal/web/oab` — Processos e publicações/intimações DJEN por OAB/UF
+  - `/portal/web/prazos` — Prazos processuais fatais (CPC/2015, CLT, dias corridos) + calendário forense
+  - `/portal/web/financeiro` — Revisão de financiamentos (Price, SAC, Gauss) + séries históricas e coletores de índices
+  - `/portal/web/webhooks` — Cadastro de monitoramentos push e testador HMAC-SHA256
+- **`/portal/relatorios`** — Relatórios de processos sob demanda ou periódicos, exportação **PDF** e **JSON**, configuração de periodicidade e carteira monitorada
+- **`/portal/chaves`** e **`/portal/documentacao`** — Gestão self-service de chaves `rj_live_*` e documentação (perfis `api` e `ambos`)
+- **`/portal/usos`** e **`/portal/calculos`** — Extrato de uso (Web + API) e histórico de laudos salvos
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+### 3. Painel Administrativo (`/admin`)
+- **`/admin`** — Dashboard executivo (MRR, clientes ativos, consumo mensal, top clientes e auditoria)
+- **`/admin/clientes`** — CRUD de clientes, perfil (`web` / `api` / `ambos`), cota de consultas e relatórios, e **transferência individual de plano**
+- **`/admin/planos`** — CRUD de planos, inclusão e limite mensal de relatórios, propagação para clientes existentes e **transferência em lote entre planos**
+- **`/admin/leads`** — **CRM Kanban** com drag-and-drop, gestão de fluxos/colunas (`Gerenciar Fluxos`), cadastro manual, conversão em cliente (escolhendo plano e perfil), exportação CSV e emissão de tokens de automação (`rj_crm_*`)
+- **`/admin/chaves`**, **`/admin/usos`**, **`/admin/eventos`**, **`/admin/admins`** — Governança global, auditoria e administradores
 
-## License
+### 4. API REST (`/v1/*`)
+- **API de Clientes (`X-API-Key: rj_live_...` ou `Authorization: Bearer ...`)**:
+  - `GET /v1/conta`, `GET /v1/cnj/{numero}`, `GET /v1/processos/{numero}/existe`
+  - `GET /v1/processos/{numero}`, `POST /v1/processos/consultar` *(cobrável)*
+  - `GET /v1/oab/{uf}/{numero}/processos`, `GET /v1/oab/{uf}/{numero}/publicacoes` *(cobrável)*
+  - `GET /v1/calculos/indices`, `GET /v1/calculos/indices/{codigo}/serie`, `POST /v1/calculos/judicial`, `POST /v1/calculos/financiamento`, `POST /v1/calculos/importar-planilha`, `POST /v1/calculos/exportar-planilha`, `POST /v1/calculos/coletar`, `GET /v1/calculos/coletar/status`
+  - `POST /v1/prazos/calcular`, `GET /v1/prazos/feriados`
+  - `GET /v1/webhooks`, `POST /v1/webhooks`, `DELETE /v1/webhooks/{id}`, `POST /v1/webhooks/testar`
+  - `POST /v1/relatorios/processos`, `GET /v1/relatorios`, `GET /v1/relatorios/{uuid}`, `GET /v1/relatorios/{uuid}/pdf`, `GET /v1/relatorios/configuracao`, `PUT /v1/relatorios/configuracao`
+- **API de Automações do CRM (`X-CRM-Token: rj_crm_...`)** — para n8n, Make, Zapier, Typebot e webhooks:
+  - `GET /v1/crm/leads`, `POST /v1/crm/leads`, `GET /v1/crm/leads/{id}`, `PATCH /v1/crm/leads/{id}`, `POST /v1/crm/leads/{id}/converter`, `DELETE /v1/crm/leads/{id}`, `GET /v1/crm/planos`, `GET /v1/crm/etapas`
 
-Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+---
+
+## Estrutura de Pastas
+
+```text
+├── actions/          # Casos de uso (cálculos, CRM, etapas Kanban, planos, relatórios, auditoria)
+├── bootstrap/        # Configuração central da aplicação, middlewares e Inertia Share
+├── commands/         # Comandos CLI e agendador (coletar-indices, gerar-relatorios)
+├── database/         # Migrations, factories e seeders idempotentes
+├── handlers/         # Controllers HTTP divididos em admin/, api/, portal/, calculadora/, laudos/, sessions/
+├── juridico/         # Motor jurídico (CNJ, DataJud, DJEN/Comunica, calculadora, prazos, webhooks, cache)
+├── middleware/       # APIEnvelope, APIKey, CRMToken e RequireAdmin
+├── models/           # Modelos ORM (User, Cliente, PlanoConfig, Chave, Uso, CalculoSalvo, CRMEtapa, CRMToken, RelatorioProcesso, Webhook, Evento)
+├── resources/        # Frontend React + TypeScript + Tailwind v4 e templates HTML
+├── routes/           # Definição de rotas web.go, api.go e bare.go
+├── services/         # Container de serviços singleton
+├── support/          # Utilitários puros em Go (pdf/, qrcode/)
+└── tests/feature/    # 35 testes automatizados de ponta a ponta
+```
+
+---
+
+## Execução Local (Desenvolvimento)
+
+### Pré-requisitos
+- **Go 1.24+**
+- **Node.js 22.18+ / 24+ / 26+** e `npm`
+
+### Opção 1 — Manual (Windows, Linux ou macOS)
+
+```bash
+# 1. Clonar o repositório
+git clone https://github.com/rdrgzma/api_juridico_go.git
+cd api_juridico_go
+
+# 2. Instalar dependências
+go mod download
+npm install
+
+# 3. Configurar ambiente
+cp .env.example .env
+# No Windows PowerShell: Copy-Item .env.example .env
+
+# 4. Gerar APP_KEY, criar banco SQLite, rodar migrations e seed inicial
+go run . key:generate
+go run . migrate
+go run . db:seed
+
+# 5. Subir servidor Go (hot-reload via Air), queue worker e Vite em paralelo
+npm run dev
+```
+
+A aplicação ficará disponível em `http://127.0.0.1:8000` (ou na porta definida pela variável `PORT` / `APP_URL`).
+
+### Opção 2 — Com EnvKit (Windows/macOS com HTTPS local `.test`)
+1. Aponte o projeto no EnvKit com framework `laravel-go` e comando `laravel dev`;
+2. Configure `APP_URL=https://apijuridicogo.test` no `.env`;
+3. Execute `go run . migrate` e `go run . db:seed`;
+4. Inicie ou reinicie o dev server pelo EnvKit e acesse `https://apijuridicogo.test`.
+
+### Credenciais padrão criadas pelo `db:seed`
+| Perfil | E-mail | Senha | Acesso |
+| --- | --- | --- | --- |
+| **Administrador** | `admin@empresa.com.br` | `admin123` | `/admin` (e pré-visualização de `/portal` e `/portal/web`) |
+| **Cliente Web + API (Pro)** | `cliente@empresa.com.br` | `cliente123` | `/portal`, `/portal/web`, `/portal/relatorios` e API |
+| **Cliente Web Exclusivo (Pro)** | `web@empresa.com.br` | `web123` | Entra direto em `/portal/web` e `/portal/relatorios` |
+| **Chave API Demo** | Header `X-API-Key` | `rj_live_demo_desenvolvimento_local_00000001` | Endpoints `/v1/*` |
+
+> **Atenção em produção:** altere as senhas padrão e revogue a chave demo logo após o primeiro acesso.
+
+---
+
+## Deploy em VPS (Ubuntu / Debian Linux)
+
+Como toda a aplicação compila em um **único binário Go** + assets estáticos em `public/build`, o deploy em VPS é leve, rápido e exige pouca RAM (funciona confortavelmente em VPS de 1 vCPU / 1 GB RAM).
+
+### 1. Preparar a VPS
+
+```bash
+sudo apt update && sudo apt install -y git curl build-essential sqlite3 nginx certbot python3-certbot-nginx
+
+# Instalar Go (ex.: 1.24+) e Node.js 22+ (ou compilar localmente/CI e copiar o binário + public/build)
+```
+
+### 2. Clonar, compilar frontend e gerar binário de produção
+
+```bash
+sudo mkdir -p /var/www/api_juridico_go
+sudo chown -R $USER:$USER /var/www/api_juridico_go
+cd /var/www/api_juridico_go
+
+git clone https://github.com/rdrgzma/api_juridico_go.git .
+
+# Build dos assets de produção (public/build)
+npm ci
+npm run build
+
+# Compilar binário Go otimizado (sem símbolos de debug)
+go build -ldflags="-s -w" -o robo-juridico .
+```
+
+### 3. Configurar `.env` de produção
+
+```bash
+cp .env.example .env
+nano .env
+```
+
+Ajuste os campos principais:
+
+```env
+APP_NAME="Robô Jurídico"
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://seudominio.com.br
+
+DATABASE_URL=sqlite:storage/database.sqlite
+SESSION_DRIVER=database
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+INERTIA_SSR=false
+
+LOG_CHANNEL=stderr
+LOG_LEVEL=info
+
+# Opcional: chaves internas para orquestração (formato nome:chave_min_32_chars)
+API_CHAVES=
+API_LIMITE_POR_MINUTO=60
+```
+
+Gere a chave da aplicação e inicialize o banco SQLite:
+
+```bash
+mkdir -p storage/logs storage/framework/sessions storage/app/private storage/app/public
+./robo-juridico key:generate
+./robo-juridico migrate
+./robo-juridico db:seed
+```
+
+### 4. Criar serviços `systemd` (App Web + Queue Worker)
+
+#### Serviço Web — `/etc/systemd/system/robo-juridico.service`
+
+```ini
+[Unit]
+Description=Robo Juridico Web & API Server
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/api_juridico_go
+ExecStart=/var/www/api_juridico_go/robo-juridico serve --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=3
+Environment=GIN_MODE=release
+
+[Install]
+WantedBy=multi-user.target
+```
+
+#### Queue Worker — `/etc/systemd/system/robo-juridico-queue.service`
+
+```ini
+[Unit]
+Description=Robo Juridico Queue Worker
+After=network.target robo-juridico.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/api_juridico_go
+ExecStart=/var/www/api_juridico_go/robo-juridico queue:work
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Ajuste permissões e habilite os serviços:
+
+```bash
+sudo chown -R www-data:www-data /var/www/api_juridico_go
+sudo systemctl daemon-reload
+sudo systemctl enable --now robo-juridico robo-juridico-queue
+sudo systemctl status robo-juridico
+```
+
+### 5. Configurar Scheduler via Cron (Índices diários + Relatórios automáticos)
+
+O agendador em `commands/schedule.go` executa automaticamente:
+- Coleta de índices econômicos (`06:00` diariamente);
+- Geração de relatórios periódicos de processos (`Hourly()` — verifica clientes com periodicidade diária/semanal/quinzenal/mensal).
+
+Adicione ao crontab do usuário `www-data`:
+
+```bash
+sudo crontab -u www-data -e
+```
+
+```cron
+* * * * * cd /var/www/api_juridico_go && ./robo-juridico schedule:run >> /var/www/api_juridico_go/storage/logs/scheduler.log 2>&1
+```
+
+### 6. Proxy Reverso + HTTPS
+
+#### Opção A — Nginx + Let's Encrypt (Certbot)
+
+Crie `/etc/nginx/sites-available/robo-juridico`:
+
+```nginx
+server {
+    listen 80;
+    server_name seudominio.com.br;
+
+    client_max_body_size 20M;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}
+```
+
+Ative e emita o certificado TLS gratuito:
+
+```bash
+sudo ln -s /etc/nginx/sites-available/robo-juridico /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d seudominio.com.br
+```
+
+#### Opção B — Caddy (HTTPS automático zero-config)
+
+```caddyfile
+seudominio.com.br {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+### 7. Rotina de Atualização na VPS
+
+```bash
+cd /var/www/api_juridico_go
+git pull origin main
+npm ci && npm run build
+go build -ldflags="-s -w" -o robo-juridico .
+./robo-juridico migrate
+sudo systemctl restart robo-juridico robo-juridico-queue
+```
+
+### 8. Backup Seguro do SQLite em Produção
+
+Use `.backup` do SQLite (seguro mesmo com o servidor em execução):
+
+```bash
+mkdir -p /var/backups/robo-juridico
+sqlite3 /var/www/api_juridico_go/storage/database.sqlite ".backup '/var/backups/robo-juridico/db-$(date +%F-%H%M).sqlite'"
+```
+
+---
+
+## Comandos Úteis & Testes
+
+```bash
+# Checagem estática Go e TypeScript
+go vet ./...
+npm run types:check
+
+# Suíte completa de testes unitários e de integração (35 feature tests)
+go test -v ./juridico/... ./tests/feature/...
+
+# Build de produção do frontend
+npm run build
+
+# Comandos CLI customizados do projeto
+go run . juridico:coletar-indices     # Sincroniza índices oficiais (BCB, IBGE, Tribunais)
+go run . juridico:gerar-relatorios    # Dispara geração de relatórios periódicos vencidos
+go run . migrate                      # Executa migrations pendentes
+go run . db:seed                      # Executa seeders idempotentes
+```
+
+---
+
+## Licença
+
+Licenciado sob [MIT](LICENSE.md).
