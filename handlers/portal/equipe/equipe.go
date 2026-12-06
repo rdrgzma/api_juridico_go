@@ -38,8 +38,23 @@ type WhiteLabelInput struct {
 	WhitelabelLogoURL   string `json:"whitelabel_logo_url"`
 }
 
-func Index(r *web.Request) *web.Response {
+func resolveClienteEquipe(r *web.Request) (models.Cliente, *web.Response) {
 	cliente, fail := portalctx.ResolveCliente(r)
+	if fail != nil {
+		return models.Cliente{}, fail
+	}
+	user := models.CurrentUser(r)
+	if user != nil && user.IsAdmin() {
+		return cliente, nil
+	}
+	if !cliente.EquipeWhitelabelHabilitado {
+		return models.Cliente{}, web.Abort(http.StatusForbidden)
+	}
+	return cliente, nil
+}
+
+func Index(r *web.Request) *web.Response {
+	cliente, fail := resolveClienteEquipe(r)
 	if fail != nil {
 		return fail
 	}
@@ -70,7 +85,7 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveClienteEquipe(r)
 	if fail != nil {
 		return fail
 	}
@@ -111,7 +126,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Toggle(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveClienteEquipe(r)
 	if fail != nil {
 		return fail
 	}
@@ -145,7 +160,7 @@ func Toggle(r *web.Request) *web.Response {
 }
 
 func SaveWhiteLabel(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveClienteEquipe(r)
 	if fail != nil {
 		return fail
 	}

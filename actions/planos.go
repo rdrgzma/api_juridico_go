@@ -75,6 +75,7 @@ func EnsureDefaultPlanos(ctx context.Context) error {
 			IncluiRelatorios:             true,
 			LimiteRelatoriosMes:          30,
 			PeriodicidadeRelatorioPadrao: models.PeriodicidadeDiario,
+			IncluiEquipeWhitelabel:       true,
 			Ativo:                        true,
 			Ordem:                        2,
 		},
@@ -89,6 +90,7 @@ func EnsureDefaultPlanos(ctx context.Context) error {
 			IncluiRelatorios:             true,
 			LimiteRelatoriosMes:          300,
 			PeriodicidadeRelatorioPadrao: models.PeriodicidadeDiario,
+			IncluiEquipeWhitelabel:       true,
 			Ativo:                        true,
 			Ordem:                        3,
 		},
@@ -151,20 +153,24 @@ func TransferirClientesDePlano(
 				UPDATE clientes
 				SET plano = ?, valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
+				    equipe_whitelabel_habilitado = ?,
 				    perfil = ?, updated_at = ?
 				WHERE plano = ?
 			`, destino.Slug, destino.ValorMensalCentavos, destino.LimiteMensal, destino.LimitePorMinuto,
 				destino.IncluiRelatorios, destino.LimiteRelatoriosMes, destino.PeriodicidadeRelatorioPadrao,
+				destino.IncluiEquipeWhitelabel,
 				destino.PerfilPadrao, now, origemSlug)
 		case sincronizarLimites:
 			res, err = db.Exec(txCtx, `
 				UPDATE clientes
 				SET plano = ?, valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
+				    equipe_whitelabel_habilitado = ?,
 				    updated_at = ?
 				WHERE plano = ?
 			`, destino.Slug, destino.ValorMensalCentavos, destino.LimiteMensal, destino.LimitePorMinuto,
 				destino.IncluiRelatorios, destino.LimiteRelatoriosMes, destino.PeriodicidadeRelatorioPadrao,
+				destino.IncluiEquipeWhitelabel,
 				now, origemSlug)
 		case sincronizarPerfil:
 			res, err = db.Exec(txCtx, `
@@ -205,6 +211,7 @@ func TransferirClienteParaPlano(
 		cliente.LimitePorMinuto = destino.LimitePorMinuto
 		cliente.RelatoriosHabilitados = destino.IncluiRelatorios
 		cliente.LimiteRelatoriosMes = destino.LimiteRelatoriosMes
+		cliente.EquipeWhitelabelHabilitado = destino.IncluiEquipeWhitelabel
 		if destino.PeriodicidadeRelatorioPadrao != "" {
 			cliente.RelatorioPeriodicidade = destino.PeriodicidadeRelatorioPadrao
 		}

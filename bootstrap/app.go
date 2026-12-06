@@ -79,22 +79,24 @@ func share(r *web.Request) (inertia.Props, error) {
 		if user.ClienteID != nil {
 			if cli, err := model.Find[models.Cliente](r, *user.ClienteID); err == nil {
 				portalCliente = map[string]any{
-					"id":          cli.ID,
-					"nome":        cli.Nome,
-					"plano":       cli.Plano,
-					"perfil":      cli.PerfilNormalizado(),
-					"permite_api": cli.PermiteAPI() || user.IsAdmin(),
-					"permite_web": cli.PermiteWeb() || user.IsAdmin(),
+					"id":                         cli.ID,
+					"nome":                       cli.Nome,
+					"plano":                      cli.Plano,
+					"perfil":                     cli.PerfilNormalizado(),
+					"permite_api":                cli.PermiteAPI() || user.IsAdmin(),
+					"permite_web":                cli.PermiteWeb() || user.IsAdmin(),
+					"permite_equipe_whitelabel":  cli.EquipeWhitelabelHabilitado || user.IsAdmin(),
 				}
 			}
 		} else if user.IsAdmin() {
 			portalCliente = map[string]any{
-				"id":          0,
-				"nome":        user.Name,
-				"plano":       "admin",
-				"perfil":      models.PerfilAmbos,
-				"permite_api": true,
-				"permite_web": true,
+				"id":                        0,
+				"nome":                      user.Name,
+				"plano":                     "admin",
+				"perfil":                    models.PerfilAmbos,
+				"permite_api":               true,
+				"permite_web":               true,
+				"permite_equipe_whitelabel": true,
 			}
 		}
 	}

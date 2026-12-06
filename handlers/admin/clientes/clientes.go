@@ -34,11 +34,12 @@ type clienteRow struct {
 	ValorMensalCentavos    int64   `json:"valor_mensal_centavos" db:"valor_mensal_centavos"`
 	LimiteMensal           int64   `json:"limite_mensal" db:"limite_mensal"`
 	LimitePorMinuto        int64   `json:"limite_por_minuto" db:"limite_por_minuto"`
-	RelatoriosHabilitados  bool    `json:"relatorios_habilitados" db:"relatorios_habilitados"`
-	LimiteRelatoriosMes    int64   `json:"limite_relatorios_mes" db:"limite_relatorios_mes"`
-	RelatorioPeriodicidade string  `json:"relatorio_periodicidade" db:"relatorio_periodicidade"`
-	RelatorioHorario       string  `json:"relatorio_horario" db:"relatorio_horario"`
-	Ativo                  bool    `json:"ativo" db:"ativo"`
+	RelatoriosHabilitados      bool    `json:"relatorios_habilitados" db:"relatorios_habilitados"`
+	LimiteRelatoriosMes        int64   `json:"limite_relatorios_mes" db:"limite_relatorios_mes"`
+	RelatorioPeriodicidade     string  `json:"relatorio_periodicidade" db:"relatorio_periodicidade"`
+	RelatorioHorario           string  `json:"relatorio_horario" db:"relatorio_horario"`
+	EquipeWhitelabelHabilitado bool    `json:"equipe_whitelabel_habilitado" db:"equipe_whitelabel_habilitado"`
+	Ativo                      bool    `json:"ativo" db:"ativo"`
 	Observacoes            *string `json:"observacoes" db:"observacoes"`
 	ChavesAtivas           int64   `json:"chaves_ativas" db:"chaves_ativas"`
 	UsadoMes               int64   `json:"usado_mes" db:"usado_mes"`
@@ -54,11 +55,12 @@ type StoreCliente struct {
 	ValorMensalCentavos    int64  `json:"valor_mensal_centavos"`
 	LimiteMensal           int64  `json:"limite_mensal"`
 	LimitePorMinuto        int64  `json:"limite_por_minuto"`
-	RelatoriosHabilitados  bool   `json:"relatorios_habilitados"`
-	LimiteRelatoriosMes    int64  `json:"limite_relatorios_mes"`
-	RelatorioPeriodicidade string `json:"relatorio_periodicidade"`
-	RelatorioHorario       string `json:"relatorio_horario"`
-	Ativo                  bool   `json:"ativo"`
+	RelatoriosHabilitados      bool   `json:"relatorios_habilitados"`
+	LimiteRelatoriosMes        int64  `json:"limite_relatorios_mes"`
+	RelatorioPeriodicidade     string `json:"relatorio_periodicidade"`
+	RelatorioHorario           string `json:"relatorio_horario"`
+	EquipeWhitelabelHabilitado bool   `json:"equipe_whitelabel_habilitado"`
+	Ativo                      bool   `json:"ativo"`
 	Observacoes            string `json:"observacoes"`
 	SenhaPortal            string `json:"senha_portal"`
 }
@@ -121,6 +123,7 @@ func Index(r *web.Request) *web.Response {
 		SELECT c.id, c.nome, c.email, c.empresa, c.plano, c.perfil, c.valor_mensal_centavos,
 		       c.limite_mensal, c.limite_por_minuto,
 		       c.relatorios_habilitados, c.limite_relatorios_mes, c.relatorio_periodicidade, c.relatorio_horario,
+		       c.equipe_whitelabel_habilitado,
 		       c.ativo, c.observacoes,
 		       (SELECT COUNT(*) FROM chaves k WHERE k.cliente_id = c.id AND k.revogada_em IS NULL) AS chaves_ativas,
 		       (SELECT COUNT(*) FROM usos u WHERE u.cliente_id = c.id AND u.cobrado = 1 AND u.momento >= ?) AS usado_mes,
@@ -176,6 +179,7 @@ func Store(r *web.Request) *web.Response {
 		RelatorioPeriodicidade:        models.NormalizarPeriodicidade(form.RelatorioPeriodicidade),
 		RelatorioHorario:              horarioRel,
 		RelatorioProcessosMonitorados: "[]",
+		EquipeWhitelabelHabilitado:    form.EquipeWhitelabelHabilitado,
 		Ativo:                         form.Ativo,
 		Observacoes:                   obs,
 	}
@@ -250,6 +254,7 @@ func Update(r *web.Request) *web.Response {
 	cliente.LimiteMensal = form.LimiteMensal
 	cliente.LimitePorMinuto = form.LimitePorMinuto
 	cliente.RelatoriosHabilitados = form.RelatoriosHabilitados
+	cliente.EquipeWhitelabelHabilitado = form.EquipeWhitelabelHabilitado
 	cliente.LimiteRelatoriosMes = max(int64(0), form.LimiteRelatoriosMes)
 	if strings.TrimSpace(form.RelatorioPeriodicidade) != "" {
 		cliente.RelatorioPeriodicidade = models.NormalizarPeriodicidade(form.RelatorioPeriodicidade)

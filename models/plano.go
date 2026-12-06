@@ -14,6 +14,7 @@ type PlanoConfig struct {
 	IncluiRelatorios             bool                   `json:"inclui_relatorios"`
 	LimiteRelatoriosMes          int64                  `json:"limite_relatorios_mes"`
 	PeriodicidadeRelatorioPadrao PeriodicidadeRelatorio `json:"periodicidade_relatorio_padrao" db:",default"`
+	IncluiEquipeWhitelabel       bool                   `json:"inclui_equipe_whitelabel"`
 	Ativo                        bool                   `json:"ativo"`
 	Ordem                        int64                  `json:"ordem" db:",default"`
 	CreatedAt                    time.Time              `json:"created_at"`

@@ -18,6 +18,7 @@ interface PlanoRow {
     inclui_relatorios: boolean;
     limite_relatorios_mes: number;
     periodicidade_relatorio_padrao: PeriodicidadeRel;
+    inclui_equipe_whitelabel: boolean;
     ativo: boolean;
     ordem: number;
     total_clientes: number;
@@ -56,6 +57,7 @@ export default function Planos({ planos }: Props) {
         inclui_relatorios: true,
         limite_relatorios_mes: 30,
         periodicidade_relatorio_padrao: 'diario' as PeriodicidadeRel,
+        inclui_equipe_whitelabel: true,
         ordem: planos.length + 1,
         ativo: true,
         aplicar_aos_clientes: false,
@@ -74,6 +76,7 @@ export default function Planos({ planos }: Props) {
             inclui_relatorios: true,
             limite_relatorios_mes: 30,
             periodicidade_relatorio_padrao: 'diario',
+            inclui_equipe_whitelabel: true,
             ordem: planos.length + 1,
             ativo: true,
             aplicar_aos_clientes: false,
@@ -94,6 +97,7 @@ export default function Planos({ planos }: Props) {
             inclui_relatorios: Boolean(p.inclui_relatorios),
             limite_relatorios_mes: p.limite_relatorios_mes ?? 0,
             periodicidade_relatorio_padrao: (p.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
+            inclui_equipe_whitelabel: Boolean(p.inclui_equipe_whitelabel),
             ordem: p.ordem,
             ativo: p.ativo,
             aplicar_aos_clientes: false,
@@ -269,6 +273,12 @@ export default function Planos({ planos }: Props) {
                                             ) : (
                                                 <p className="text-slate-500">Não incluído neste plano</p>
                                             )}
+                                            <p className="mt-1 text-[11px] font-medium text-slate-700">
+                                                Equipe &amp; White-Label:{' '}
+                                                <span className={p.inclui_equipe_whitelabel ? 'text-emerald-700' : 'text-slate-400'}>
+                                                    {p.inclui_equipe_whitelabel ? 'Incluído' : 'Não incluído'}
+                                                </span>
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
@@ -500,6 +510,20 @@ export default function Planos({ planos }: Props) {
                                             </div>
                                         </div>
                                     )}
+                                </div>
+
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.inclui_equipe_whitelabel}
+                                            onChange={(e) =>
+                                                form.setData('inclui_equipe_whitelabel', e.target.checked)
+                                            }
+                                            className="rounded border-slate-300"
+                                        />
+                                        Incluir Equipe (sub-contas) &amp; White-Label (marca própria em PDFs/Laudos)
+                                    </label>
                                 </div>
 
                                 {editando && editando.total_clientes > 0 && (

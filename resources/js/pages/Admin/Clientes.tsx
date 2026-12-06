@@ -17,6 +17,7 @@ interface PlanoOption {
     inclui_relatorios: boolean;
     limite_relatorios_mes: number;
     periodicidade_relatorio_padrao: PeriodicidadeRel;
+    inclui_equipe_whitelabel: boolean;
     ativo: boolean;
 }
 
@@ -34,6 +35,7 @@ interface ClienteRow {
     limite_relatorios_mes: number;
     relatorio_periodicidade: PeriodicidadeRel;
     relatorio_horario: string;
+    equipe_whitelabel_habilitado: boolean;
     ativo: boolean;
     observacoes: string | null;
     chaves_ativas: number;
@@ -87,6 +89,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         inclui_relatorios: false,
         limite_relatorios_mes: 0,
         periodicidade_relatorio_padrao: 'diario' as PeriodicidadeRel,
+        inclui_equipe_whitelabel: false,
     };
 
     const form = useForm({
@@ -102,6 +105,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         limite_relatorios_mes: planoDefault.limite_relatorios_mes ?? 0,
         relatorio_periodicidade: (planoDefault.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
         relatorio_horario: '08:00',
+        equipe_whitelabel_habilitado: Boolean(planoDefault.inclui_equipe_whitelabel),
         ativo: true,
         observacoes: '',
         senha_portal: '',
@@ -122,6 +126,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             limite_relatorios_mes: planoDefault.limite_relatorios_mes ?? 0,
             relatorio_periodicidade: (planoDefault.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
             relatorio_horario: '08:00',
+            equipe_whitelabel_habilitado: Boolean(planoDefault.inclui_equipe_whitelabel),
             ativo: true,
             observacoes: '',
             senha_portal: '',
@@ -144,6 +149,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             limite_relatorios_mes: c.limite_relatorios_mes ?? 0,
             relatorio_periodicidade: (c.relatorio_periodicidade || 'diario') as PeriodicidadeRel,
             relatorio_horario: c.relatorio_horario || '08:00',
+            equipe_whitelabel_habilitado: Boolean(c.equipe_whitelabel_habilitado),
             ativo: c.ativo,
             observacoes: c.observacoes ?? '',
             senha_portal: '',
@@ -164,6 +170,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                 relatorios_habilitados: Boolean(encontrado.inclui_relatorios),
                 limite_relatorios_mes: encontrado.limite_relatorios_mes ?? 0,
                 relatorio_periodicidade: (encontrado.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
+                equipe_whitelabel_habilitado: Boolean(encontrado.inclui_equipe_whitelabel),
             });
             return;
         }
@@ -587,6 +594,19 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                             </div>
                                         </div>
                                     )}
+                                </div>
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.equipe_whitelabel_habilitado}
+                                            onChange={(e) =>
+                                                form.setData('equipe_whitelabel_habilitado', e.target.checked)
+                                            }
+                                            className="rounded border-slate-300"
+                                        />
+                                        Habilitar Equipe (sub-contas) &amp; White-Label para este cliente
+                                    </label>
                                 </div>
                                 <div className="sm:col-span-2">
                                     <label className="block text-xs font-medium text-slate-700">

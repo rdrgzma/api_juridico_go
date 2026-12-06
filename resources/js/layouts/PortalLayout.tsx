@@ -15,6 +15,7 @@ interface PortalClienteMeta {
     perfil: 'api' | 'web' | 'ambos';
     permite_api: boolean;
     permite_web: boolean;
+    permite_equipe_whitelabel?: boolean;
 }
 
 interface SharedProps {
@@ -58,13 +59,14 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
 
     const permiteWeb = portalCliente?.permite_web ?? user?.role === 'admin';
     const permiteAPI = portalCliente?.permite_api ?? true;
+    const permiteEquipe = portalCliente?.permite_equipe_whitelabel ?? user?.role === 'admin';
     const perfilInfo = PERFIL_BADGE[portalCliente?.perfil ?? 'api'] ?? PERFIL_BADGE.api;
 
     const navItems: NavItem[] = [
         ...(permiteWeb ? [{ href: '/portal/web', label: 'Área Web', highlight: true }] : []),
         { href: '/portal', label: 'Meu Plano & Cota' },
         { href: '/portal/relatorios', label: 'Relatórios' },
-        { href: '/portal/equipe', label: 'Equipe & Marca' },
+        ...(permiteEquipe ? [{ href: '/portal/equipe', label: 'Equipe & Marca' }] : []),
         ...(permiteAPI ? [{ href: '/portal/chaves', label: 'Minhas Chaves API' }] : []),
         { href: '/portal/usos', label: 'Histórico de Uso' },
         { href: '/portal/calculos', label: 'Meus Cálculos' },
