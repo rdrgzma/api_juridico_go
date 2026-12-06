@@ -19,6 +19,8 @@ interface PlanoOption {
     limite_relatorios_mes: number;
     periodicidade_relatorio_padrao: PeriodicidadeRel;
     inclui_equipe_whitelabel: boolean;
+    inclui_agenda: boolean;
+    agenda_multiplos_colaboradores: boolean;
     ativo: boolean;
 }
 
@@ -37,6 +39,8 @@ interface ClienteRow {
     relatorio_periodicidade: PeriodicidadeRel;
     relatorio_horario: string;
     equipe_whitelabel_habilitado: boolean;
+    agenda_habilitada: boolean;
+    agenda_multiplos_colaboradores: boolean;
     ativo: boolean;
     observacoes: string | null;
     chaves_ativas: number;
@@ -105,6 +109,8 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         limite_relatorios_mes: 0,
         periodicidade_relatorio_padrao: 'diario' as PeriodicidadeRel,
         inclui_equipe_whitelabel: false,
+        inclui_agenda: false,
+        agenda_multiplos_colaboradores: false,
     };
 
     const form = useForm({
@@ -121,6 +127,8 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         relatorio_periodicidade: (planoDefault.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
         relatorio_horario: '08:00',
         equipe_whitelabel_habilitado: Boolean(planoDefault.inclui_equipe_whitelabel),
+        agenda_habilitada: Boolean(planoDefault.inclui_agenda),
+        agenda_multiplos_colaboradores: Boolean(planoDefault.agenda_multiplos_colaboradores),
         ativo: true,
         observacoes: '',
         senha_portal: '',
@@ -142,6 +150,8 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             relatorio_periodicidade: (planoDefault.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
             relatorio_horario: '08:00',
             equipe_whitelabel_habilitado: Boolean(planoDefault.inclui_equipe_whitelabel),
+            agenda_habilitada: Boolean(planoDefault.inclui_agenda),
+            agenda_multiplos_colaboradores: Boolean(planoDefault.agenda_multiplos_colaboradores),
             ativo: true,
             observacoes: '',
             senha_portal: '',
@@ -165,6 +175,8 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             relatorio_periodicidade: (c.relatorio_periodicidade || 'diario') as PeriodicidadeRel,
             relatorio_horario: c.relatorio_horario || '08:00',
             equipe_whitelabel_habilitado: Boolean(c.equipe_whitelabel_habilitado),
+            agenda_habilitada: Boolean(c.agenda_habilitada),
+            agenda_multiplos_colaboradores: Boolean(c.agenda_multiplos_colaboradores),
             ativo: c.ativo,
             observacoes: c.observacoes ?? '',
             senha_portal: '',
@@ -186,6 +198,8 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                 limite_relatorios_mes: encontrado.limite_relatorios_mes ?? 0,
                 relatorio_periodicidade: (encontrado.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
                 equipe_whitelabel_habilitado: Boolean(encontrado.inclui_equipe_whitelabel),
+                agenda_habilitada: Boolean(encontrado.inclui_agenda),
+                agenda_multiplos_colaboradores: Boolean(encontrado.agenda_multiplos_colaboradores),
             });
             return;
         }
@@ -656,6 +670,30 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                         />
                                         Habilitar Equipe (sub-contas) &amp; White-Label para este cliente
                                     </label>
+                                </div>
+                                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.agenda_habilitada}
+                                            onChange={(e) => form.setData('agenda_habilitada', e.target.checked)}
+                                            className="rounded border-slate-300"
+                                        />
+                                        Habilitar Agenda Jurídica para este cliente
+                                    </label>
+                                    {form.data.agenda_habilitada && (
+                                        <label className="ml-5 flex items-center gap-2 text-xs text-slate-700">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.agenda_multiplos_colaboradores}
+                                                onChange={(e) =>
+                                                    form.setData('agenda_multiplos_colaboradores', e.target.checked)
+                                                }
+                                                className="rounded border-slate-300"
+                                            />
+                                            Várias agendas por colaborador (desmarcado = apenas 1 agenda na conta)
+                                        </label>
+                                    )}
                                 </div>
                                 <div className="sm:col-span-2">
                                     <label className="block text-xs font-medium text-slate-700">

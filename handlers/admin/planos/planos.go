@@ -30,6 +30,8 @@ type planoRow struct {
 	LimiteRelatoriosMes          int64   `json:"limite_relatorios_mes" db:"limite_relatorios_mes"`
 	PeriodicidadeRelatorioPadrao string  `json:"periodicidade_relatorio_padrao" db:"periodicidade_relatorio_padrao"`
 	IncluiEquipeWhitelabel       bool    `json:"inclui_equipe_whitelabel" db:"inclui_equipe_whitelabel"`
+	IncluiAgenda                 bool    `json:"inclui_agenda" db:"inclui_agenda"`
+	AgendaMultiplosColaboradores bool    `json:"agenda_multiplos_colaboradores" db:"agenda_multiplos_colaboradores"`
 	Ativo                        bool    `json:"ativo" db:"ativo"`
 	Ordem                        int64   `json:"ordem" db:"ordem"`
 	TotalClientes                int64   `json:"total_clientes" db:"total_clientes"`
@@ -49,6 +51,8 @@ type StorePlano struct {
 	LimiteRelatoriosMes          int64  `json:"limite_relatorios_mes"`
 	PeriodicidadeRelatorioPadrao string `json:"periodicidade_relatorio_padrao"`
 	IncluiEquipeWhitelabel       bool   `json:"inclui_equipe_whitelabel"`
+	IncluiAgenda                 bool   `json:"inclui_agenda"`
+	AgendaMultiplosColaboradores bool   `json:"agenda_multiplos_colaboradores"`
 	Ordem                        int64  `json:"ordem"`
 	Ativo                        bool   `json:"ativo"`
 	AplicarAosClientes           bool   `json:"aplicar_aos_clientes"`
@@ -78,7 +82,7 @@ func Index(r *web.Request) *web.Response {
 		SELECT p.id, p.slug, p.nome, p.descricao, p.perfil_padrao,
 		       p.valor_mensal_centavos, p.limite_mensal, p.limite_por_minuto,
 		       p.inclui_relatorios, p.limite_relatorios_mes, p.periodicidade_relatorio_padrao,
-		       p.inclui_equipe_whitelabel,
+		       p.inclui_equipe_whitelabel, p.inclui_agenda, p.agenda_multiplos_colaboradores,
 		       p.ativo, p.ordem,
 		       (SELECT COUNT(*) FROM clientes c WHERE c.plano = p.slug) AS total_clientes,
 		       (SELECT COUNT(*) FROM clientes c WHERE c.plano = p.slug AND c.ativo = 1) AS clientes_ativos,
@@ -141,6 +145,8 @@ func Store(r *web.Request) *web.Response {
 		LimiteRelatoriosMes:          limiteRel,
 		PeriodicidadeRelatorioPadrao: models.NormalizarPeriodicidade(form.PeriodicidadeRelatorioPadrao),
 		IncluiEquipeWhitelabel:       form.IncluiEquipeWhitelabel,
+		IncluiAgenda:                 form.IncluiAgenda,
+		AgendaMultiplosColaboradores: form.AgendaMultiplosColaboradores,
 		Ativo:                        form.Ativo,
 		Ordem:                        form.Ordem,
 	}
@@ -195,6 +201,8 @@ func Update(r *web.Request) *web.Response {
 	plano.LimitePorMinuto = form.LimitePorMinuto
 	plano.IncluiRelatorios = form.IncluiRelatorios
 	plano.IncluiEquipeWhitelabel = form.IncluiEquipeWhitelabel
+	plano.IncluiAgenda = form.IncluiAgenda
+	plano.AgendaMultiplosColaboradores = form.AgendaMultiplosColaboradores
 	if form.IncluiRelatorios {
 		plano.LimiteRelatoriosMes = max(int64(0), form.LimiteRelatoriosMes)
 	} else {
@@ -217,12 +225,12 @@ func Update(r *web.Request) *web.Response {
 			UPDATE clientes
 			SET valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 			    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
-			    equipe_whitelabel_habilitado = ?,
+			    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
 			    updated_at = ?
 			WHERE plano = ?
 		`, plano.ValorMensalCentavos, plano.LimiteMensal, plano.LimitePorMinuto,
 			plano.IncluiRelatorios, plano.LimiteRelatoriosMes, plano.PeriodicidadeRelatorioPadrao,
-			plano.IncluiEquipeWhitelabel,
+			plano.IncluiEquipeWhitelabel, plano.IncluiAgenda, plano.AgendaMultiplosColaboradores,
 			now, plano.Slug)
 		if err != nil {
 			return web.Fail(err)

@@ -21,6 +21,7 @@ import (
 	"app/handlers/calculadora"
 	"app/handlers/laudos"
 	portalcalculos "app/handlers/portal/calculos"
+	portalagenda "app/handlers/portal/agenda"
 	portalchaves "app/handlers/portal/chaves"
 	portaldashboard "app/handlers/portal/dashboard"
 	portaldocs "app/handlers/portal/docs"
@@ -82,6 +83,14 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Post("/equipe", portalequipe.Store).Name("portal.equipe.store")
 	portal.Patch("/equipe/{membro}", portalequipe.Toggle).Name("portal.equipe.toggle")
 	portal.Put("/equipe/whitelabel", portalequipe.SaveWhiteLabel).Name("portal.equipe.whitelabel")
+	portal.Get("/agenda", portalagenda.Index).Name("portal.agenda.index")
+	portal.Post("/agenda", portalagenda.Store).Name("portal.agenda.store")
+	portal.Put("/agenda/{evento}", portalagenda.Update).Name("portal.agenda.update")
+	portal.Delete("/agenda/{evento}", portalagenda.Destroy).Name("portal.agenda.destroy")
+	portal.Get("/agenda/{evento}/ics", portalagenda.ExportICS).Name("portal.agenda.ics")
+	portal.Get("/agenda/oauth/{provedor}/connect", portalagenda.OAuthConnect).Name("portal.agenda.oauth.connect")
+	portal.Get("/agenda/oauth/{provedor}/callback", portalagenda.OAuthCallback).Name("portal.agenda.oauth.callback")
+	portal.Delete("/agenda/oauth/{provedor}", portalagenda.OAuthDisconnect).Name("portal.agenda.oauth.disconnect")
 	portal.Get("/perfil", portalperfil.Show).Name("portal.perfil.show")
 	portal.Put("/perfil", portalperfil.Update).Name("portal.perfil.update")
 	portal.Get("/documentacao", portaldocs.Show).Name("portal.docs.show")

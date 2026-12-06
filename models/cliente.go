@@ -40,6 +40,8 @@ type Cliente struct {
 	RelatorioProcessosMonitorados string                 `json:"relatorio_processos_monitorados" db:",default"`
 	RelatorioUltimoGeradoEm       *time.Time             `json:"relatorio_ultimo_gerado_em"`
 	EquipeWhitelabelHabilitado    bool                   `json:"equipe_whitelabel_habilitado"`
+	AgendaHabilitada              bool                   `json:"agenda_habilitada"`
+	AgendaMultiplosColaboradores  bool                   `json:"agenda_multiplos_colaboradores"`
 	Ativo                         bool                   `json:"ativo"`
 	Observacoes                   *string                `json:"observacoes"`
 	CreatedAt                     time.Time              `json:"created_at"`

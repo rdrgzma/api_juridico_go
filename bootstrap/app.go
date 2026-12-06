@@ -86,6 +86,8 @@ func share(r *web.Request) (inertia.Props, error) {
 					"permite_api":                cli.PermiteAPI() || user.IsAdmin(),
 					"permite_web":                cli.PermiteWeb() || user.IsAdmin(),
 					"permite_equipe_whitelabel":  cli.EquipeWhitelabelHabilitado || user.IsAdmin(),
+					"permite_agenda":             cli.AgendaHabilitada || user.IsAdmin(),
+					"agenda_multi_colaboradores": cli.AgendaMultiplosColaboradores || user.IsAdmin(),
 				}
 			}
 		} else if user.IsAdmin() {
@@ -96,7 +98,9 @@ func share(r *web.Request) (inertia.Props, error) {
 				"perfil":                    models.PerfilAmbos,
 				"permite_api":               true,
 				"permite_web":               true,
-				"permite_equipe_whitelabel": true,
+				"permite_equipe_whitelabel":  true,
+				"permite_agenda":             true,
+				"agenda_multi_colaboradores": true,
 			}
 		}
 	}

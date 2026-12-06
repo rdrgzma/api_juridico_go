@@ -76,6 +76,8 @@ func EnsureDefaultPlanos(ctx context.Context) error {
 			LimiteRelatoriosMes:          30,
 			PeriodicidadeRelatorioPadrao: models.PeriodicidadeDiario,
 			IncluiEquipeWhitelabel:       true,
+			IncluiAgenda:                 true,
+			AgendaMultiplosColaboradores: false,
 			Ativo:                        true,
 			Ordem:                        2,
 		},
@@ -91,6 +93,8 @@ func EnsureDefaultPlanos(ctx context.Context) error {
 			LimiteRelatoriosMes:          300,
 			PeriodicidadeRelatorioPadrao: models.PeriodicidadeDiario,
 			IncluiEquipeWhitelabel:       true,
+			IncluiAgenda:                 true,
+			AgendaMultiplosColaboradores: true,
 			Ativo:                        true,
 			Ordem:                        3,
 		},
@@ -153,24 +157,24 @@ func TransferirClientesDePlano(
 				UPDATE clientes
 				SET plano = ?, valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
-				    equipe_whitelabel_habilitado = ?,
+				    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
 				    perfil = ?, updated_at = ?
 				WHERE plano = ?
 			`, destino.Slug, destino.ValorMensalCentavos, destino.LimiteMensal, destino.LimitePorMinuto,
 				destino.IncluiRelatorios, destino.LimiteRelatoriosMes, destino.PeriodicidadeRelatorioPadrao,
-				destino.IncluiEquipeWhitelabel,
+				destino.IncluiEquipeWhitelabel, destino.IncluiAgenda, destino.AgendaMultiplosColaboradores,
 				destino.PerfilPadrao, now, origemSlug)
 		case sincronizarLimites:
 			res, err = db.Exec(txCtx, `
 				UPDATE clientes
 				SET plano = ?, valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
-				    equipe_whitelabel_habilitado = ?,
+				    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
 				    updated_at = ?
 				WHERE plano = ?
 			`, destino.Slug, destino.ValorMensalCentavos, destino.LimiteMensal, destino.LimitePorMinuto,
 				destino.IncluiRelatorios, destino.LimiteRelatoriosMes, destino.PeriodicidadeRelatorioPadrao,
-				destino.IncluiEquipeWhitelabel,
+				destino.IncluiEquipeWhitelabel, destino.IncluiAgenda, destino.AgendaMultiplosColaboradores,
 				now, origemSlug)
 		case sincronizarPerfil:
 			res, err = db.Exec(txCtx, `
@@ -212,6 +216,8 @@ func TransferirClienteParaPlano(
 		cliente.RelatoriosHabilitados = destino.IncluiRelatorios
 		cliente.LimiteRelatoriosMes = destino.LimiteRelatoriosMes
 		cliente.EquipeWhitelabelHabilitado = destino.IncluiEquipeWhitelabel
+		cliente.AgendaHabilitada = destino.IncluiAgenda
+		cliente.AgendaMultiplosColaboradores = destino.AgendaMultiplosColaboradores
 		if destino.PeriodicidadeRelatorioPadrao != "" {
 			cliente.RelatorioPeriodicidade = destino.PeriodicidadeRelatorioPadrao
 		}

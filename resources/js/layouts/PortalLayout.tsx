@@ -18,6 +18,8 @@ interface PortalClienteMeta {
     permite_api: boolean;
     permite_web: boolean;
     permite_equipe_whitelabel?: boolean;
+    permite_agenda?: boolean;
+    agenda_multi_colaboradores?: boolean;
 }
 
 interface SharedProps {
@@ -108,6 +110,7 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
     const permiteWeb = portalCliente?.permite_web ?? user?.role === 'admin';
     const permiteAPI = portalCliente?.permite_api ?? true;
     const permiteEquipe = portalCliente?.permite_equipe_whitelabel ?? user?.role === 'admin';
+    const permiteAgenda = portalCliente?.permite_agenda ?? user?.role === 'admin';
     const perfilInfo = PERFIL_BADGE[portalCliente?.perfil ?? 'api'] ?? PERFIL_BADGE.api;
 
     const navGroups: NavGroup[] = [
@@ -149,6 +152,15 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                     label: 'Relatórios',
                     icon: <Icon d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />,
                 },
+                ...(permiteAgenda
+                    ? [
+                          {
+                              href: '/portal/agenda',
+                              label: 'Agenda',
+                              icon: <Icon d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />,
+                          },
+                      ]
+                    : []),
             ],
         },
         ...(permiteAPI

@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 import WebAreaNav from '../../../components/WebAreaNav';
 import PortalLayout from '../../../layouts/PortalLayout';
@@ -90,6 +90,72 @@ export default function Processos({ cota: cotaInicial }: Props) {
     const [comPublicacoes, setComPublicacoes] = useState(true);
     const [loading, setLoading] = useState<'cnj' | 'existe' | 'consultar' | null>(null);
     const [erro, setErro] = useState<string | null>(null);
+    const page = usePage<{
+        auth?: { user?: { role?: string } | null };
+        portalCliente?: { permite_agenda?: boolean } | null;
+    }>();
+    const permiteAgenda =
+        page.props.portalCliente?.permite_agenda ?? page.props.auth?.user?.role === 'admin';
+
+    const [agendaModal, setAgendaModal] = useState<{
+        titulo: string;
+        tipo: string;
+        numero_processo: string;
+        tribunal: string;
+        local_ou_link: string;
+        descricao: string;
+        inicio_em: string;
+    } | null>(null);
+
+    function isAudienciaMov(m: Movimentacao): boolean {
+        const text = `${m.tipo} ${m.descricao} ${m.complemento ?? ''}`
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+        return /(audiencia|conciliacao|instrucao|julgamento|sessao|pericia)/.test(text);
+    }
+
+    function extractDateTimeFromMov(m: Movimentacao): string {
+        const full = `${m.complemento ?? ''} ${m.descricao} ${m.data_formatada}`;
+        const dateMatch = full.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+        const timeMatch = full.match(/(\d{2}):(\d{2})/);
+        const now = new Date();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const yyyy = dateMatch ? dateMatch[3] : String(now.getFullYear());
+        const mm = dateMatch ? dateMatch[2] : pad(now.getMonth() + 1);
+        const dd = dateMatch ? dateMatch[1] : pad(now.getDate());
+        const hh = timeMatch ? timeMatch[1] : '09';
+        const min = timeMatch ? timeMatch[2] : '00';
+        return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+    }
+
+    function openAgendaFromMov(m: Movimentacao) {
+        if (!proc) return;
+        const ehAudiencia = isAudienciaMov(m);
+        setAgendaModal({
+            titulo: ehAudiencia
+                ? `Audiência — ${proc.numero}`
+                : `${m.descricao.slice(0, 80)} — ${proc.numero}`,
+            tipo: ehAudiencia ? 'audiencia' : 'prazo',
+            numero_processo: proc.numero,
+            tribunal: proc.tribunal || '',
+            local_ou_link: m.orgao || proc.orgao_julgador || '',
+            descricao: [m.data_formatada, m.descricao, m.complemento].filter(Boolean).join('\n'),
+            inicio_em: extractDateTimeFromMov(m),
+        });
+    }
+
+    function handleSaveAgendaMov(e: FormEvent) {
+        e.preventDefault();
+        if (!agendaModal) return;
+        router.post(
+            '/portal/agenda',
+            { ...agendaModal, origem: 'movimentacao' },
+            {
+                onSuccess: () => setAgendaModal(null),
+            },
+        );
+    }
 
     const [cnjResp, setCnjResp] = useState<CNJResult | null>(null);
     const [existeResp, setExisteResp] = useState<ExisteResult | null>(null);
@@ -441,26 +507,48 @@ export default function Processos({ cota: cotaInicial }: Props) {
                                 Movimentações ({proc.movimentacoes?.length ?? 0})
                             </h3>
                             <div className="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
-                                {(proc.movimentacoes ?? []).map((m, idx) => (
-                                    <div
-                                        key={idx}
-                                        className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs"
-                                    >
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="font-semibold text-slate-900">
-                                                {m.data_formatada} · {m.descricao}
-                                            </span>
-                                            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 uppercase">
-                                                {m.tipo} {m.fonte ? `(${m.fonte})` : ''}
-                                            </span>
+                                {(proc.movimentacoes ?? []).map((m, idx) => {
+                                    const ehAudiencia = isAudienciaMov(m);
+                                    return (
+                                        <div
+                                            key={idx}
+                                            className={`rounded-xl border p-3 text-xs ${
+                                                ehAudiencia
+                                                    ? 'border-rose-200 bg-rose-50/50'
+                                                    : 'border-slate-100 bg-slate-50'
+                                            }`}
+                                        >
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-semibold text-slate-900">
+                                                    {m.data_formatada} · {m.descricao}
+                                                </span>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 uppercase">
+                                                        {m.tipo} {m.fonte ? `(${m.fonte})` : ''}
+                                                    </span>
+                                                    {permiteAgenda && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openAgendaFromMov(m)}
+                                                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                                                                ehAudiencia
+                                                                    ? 'bg-rose-600 text-white hover:bg-rose-500'
+                                                                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                                            }`}
+                                                        >
+                                                            {ehAudiencia ? 'Enviar Audiência p/ Agenda' : 'Agendar'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            {m.complemento && (
+                                                <p className="mt-1 whitespace-pre-wrap text-slate-600">
+                                                    {m.complemento}
+                                                </p>
+                                            )}
                                         </div>
-                                        {m.complemento && (
-                                            <p className="mt-1 whitespace-pre-wrap text-slate-600">
-                                                {m.complemento}
-                                            </p>
-                                        )}
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </div>
 
@@ -490,6 +578,103 @@ export default function Processos({ cota: cotaInicial }: Props) {
                                 </div>
                             </div>
                         )}
+                    </div>
+                )}
+
+                {agendaModal && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+                        <form
+                            onSubmit={handleSaveAgendaMov}
+                            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+                        >
+                            <h3 className="text-base font-semibold text-slate-900">
+                                Enviar Movimentação para a Agenda
+                            </h3>
+                            <div className="mt-4 space-y-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-700">Título</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={agendaModal.titulo}
+                                        onChange={(e) =>
+                                            setAgendaModal({ ...agendaModal, titulo: e.target.value })
+                                        }
+                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">Tipo</label>
+                                        <select
+                                            value={agendaModal.tipo}
+                                            onChange={(e) =>
+                                                setAgendaModal({ ...agendaModal, tipo: e.target.value })
+                                            }
+                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                        >
+                                            <option value="audiencia">Audiência</option>
+                                            <option value="prazo">Prazo</option>
+                                            <option value="reuniao">Reunião</option>
+                                            <option value="diligencia">Diligência</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">
+                                            Data e Hora
+                                        </label>
+                                        <input
+                                            type="datetime-local"
+                                            required
+                                            value={agendaModal.inicio_em}
+                                            onChange={(e) =>
+                                                setAgendaModal({ ...agendaModal, inicio_em: e.target.value })
+                                            }
+                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-700">
+                                        Local / Vara / Link
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={agendaModal.local_ou_link}
+                                        onChange={(e) =>
+                                            setAgendaModal({ ...agendaModal, local_ou_link: e.target.value })
+                                        }
+                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-700">Descrição</label>
+                                    <textarea
+                                        rows={3}
+                                        value={agendaModal.descricao}
+                                        onChange={(e) =>
+                                            setAgendaModal({ ...agendaModal, descricao: e.target.value })
+                                        }
+                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                    />
+                                </div>
+                            </div>
+                            <div className="mt-5 flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setAgendaModal(null)}
+                                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                                >
+                                    Confirmar na Agenda
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 )}
             </PortalLayout>

@@ -19,6 +19,8 @@ interface PlanoRow {
     limite_relatorios_mes: number;
     periodicidade_relatorio_padrao: PeriodicidadeRel;
     inclui_equipe_whitelabel: boolean;
+    inclui_agenda: boolean;
+    agenda_multiplos_colaboradores: boolean;
     ativo: boolean;
     ordem: number;
     total_clientes: number;
@@ -58,6 +60,8 @@ export default function Planos({ planos }: Props) {
         limite_relatorios_mes: 30,
         periodicidade_relatorio_padrao: 'diario' as PeriodicidadeRel,
         inclui_equipe_whitelabel: true,
+        inclui_agenda: true,
+        agenda_multiplos_colaboradores: false,
         ordem: planos.length + 1,
         ativo: true,
         aplicar_aos_clientes: false,
@@ -77,6 +81,8 @@ export default function Planos({ planos }: Props) {
             limite_relatorios_mes: 30,
             periodicidade_relatorio_padrao: 'diario',
             inclui_equipe_whitelabel: true,
+            inclui_agenda: true,
+            agenda_multiplos_colaboradores: false,
             ordem: planos.length + 1,
             ativo: true,
             aplicar_aos_clientes: false,
@@ -98,6 +104,8 @@ export default function Planos({ planos }: Props) {
             limite_relatorios_mes: p.limite_relatorios_mes ?? 0,
             periodicidade_relatorio_padrao: (p.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
             inclui_equipe_whitelabel: Boolean(p.inclui_equipe_whitelabel),
+            inclui_agenda: Boolean(p.inclui_agenda),
+            agenda_multiplos_colaboradores: Boolean(p.agenda_multiplos_colaboradores),
             ordem: p.ordem,
             ativo: p.ativo,
             aplicar_aos_clientes: false,
@@ -277,6 +285,16 @@ export default function Planos({ planos }: Props) {
                                                 Equipe &amp; White-Label:{' '}
                                                 <span className={p.inclui_equipe_whitelabel ? 'text-emerald-700' : 'text-slate-400'}>
                                                     {p.inclui_equipe_whitelabel ? 'Incluído' : 'Não incluído'}
+                                                </span>
+                                            </p>
+                                            <p className="mt-0.5 text-[11px] font-medium text-slate-700">
+                                                Agenda:{' '}
+                                                <span className={p.inclui_agenda ? 'text-emerald-700' : 'text-slate-400'}>
+                                                    {p.inclui_agenda
+                                                        ? p.agenda_multiplos_colaboradores
+                                                            ? 'Incluída (multi-colaboradores)'
+                                                            : 'Incluída (1 agenda na conta)'
+                                                        : 'Não incluída'}
                                                 </span>
                                             </p>
                                         </div>
@@ -524,6 +542,31 @@ export default function Planos({ planos }: Props) {
                                         />
                                         Incluir Equipe (sub-contas) &amp; White-Label (marca própria em PDFs/Laudos)
                                     </label>
+                                </div>
+
+                                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.inclui_agenda}
+                                            onChange={(e) => form.setData('inclui_agenda', e.target.checked)}
+                                            className="rounded border-slate-300"
+                                        />
+                                        Incluir Agenda Jurídica (Audiências, Prazos, Google &amp; Outlook)
+                                    </label>
+                                    {form.data.inclui_agenda && (
+                                        <label className="ml-5 flex items-center gap-2 text-xs text-slate-700">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.agenda_multiplos_colaboradores}
+                                                onChange={(e) =>
+                                                    form.setData('agenda_multiplos_colaboradores', e.target.checked)
+                                                }
+                                                className="rounded border-slate-300"
+                                            />
+                                            Permitir várias agendas por colaborador (desmarcado = apenas 1 agenda na conta)
+                                        </label>
+                                    )}
                                 </div>
 
                                 {editando && editando.total_clientes > 0 && (
