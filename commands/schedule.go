@@ -19,4 +19,9 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 		_, _, _ = actions.ExecutarRelatoriosAgendados(ctx)
 		return nil
 	}).Hourly()
+
+	s.Call("monitorar-webhooks-juridicos", func(ctx context.Context) error {
+		_, _, _ = actions.ExecutarMonitoramentoWebhooks(ctx)
+		return nil
+	}).Hourly()
 }

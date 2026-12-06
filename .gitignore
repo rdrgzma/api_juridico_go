@@ -11,4 +11,5 @@
 /storage/*.sqlite
 /storage/*.sqlite-shm
 /storage/*.sqlite-wal
+/storage/backups/*.sqlite
 /storage/logs/*.log
