@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/api/calculos"
+	"app/handlers/api/billing"
 	"app/handlers/api/cnj"
 	"app/handlers/api/conta"
 	"app/handlers/api/crm"
@@ -73,4 +74,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	crmGroup.Delete("/leads/{id}", crm.Destroy).Name("api.crm.leads.destroy")
 	crmGroup.Get("/planos", crm.Planos).Name("api.crm.planos.index")
 	crmGroup.Get("/etapas", crm.Etapas).Name("api.crm.etapas.index")
+
+	// Webhooks de Gateways de Pagamento (Asaas & Stripe)
+	route.Post("/webhooks/asaas", billing.AsaasWebhook).Name("api.billing.asaas")
+	route.Post("/webhooks/stripe", billing.StripeWebhook).Name("api.billing.stripe")
 }

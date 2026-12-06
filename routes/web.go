@@ -14,6 +14,8 @@ import (
 	adminclientes "app/handlers/admin/clientes"
 	admindashboard "app/handlers/admin/dashboard"
 	admineventos "app/handlers/admin/eventos"
+	adminfinanceiro "app/handlers/admin/financeiro"
+	adminintegracoes "app/handlers/admin/integracoes"
 	adminleads "app/handlers/admin/leads"
 	adminplanos "app/handlers/admin/planos"
 	adminproxy "app/handlers/admin/proxy"
@@ -26,6 +28,7 @@ import (
 	portaldashboard "app/handlers/portal/dashboard"
 	portaldocs "app/handlers/portal/docs"
 	portalequipe "app/handlers/portal/equipe"
+	portalfaturas "app/handlers/portal/faturas"
 	portalperfil "app/handlers/portal/perfil"
 	portalrelatorios "app/handlers/portal/relatorios"
 	portalusos "app/handlers/portal/usos"
@@ -93,6 +96,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Delete("/agenda/oauth/{provedor}", portalagenda.OAuthDisconnect).Name("portal.agenda.oauth.disconnect")
 	portal.Get("/perfil", portalperfil.Show).Name("portal.perfil.show")
 	portal.Put("/perfil", portalperfil.Update).Name("portal.perfil.update")
+	portal.Get("/faturas", portalfaturas.Index).Name("portal.faturas.index")
 	portal.Get("/documentacao", portaldocs.Show).Name("portal.docs.show")
 
 	// Área Web do Cliente (/portal/web) — todos os recursos da API integrados no painel visual
@@ -154,6 +158,15 @@ func Web(route *routing.Router, cfg *config.Config) {
 	admin.Get("/proxy", adminproxy.Show).Name("admin.proxy.show")
 	admin.Put("/proxy", adminproxy.Update).Name("admin.proxy.update")
 	admin.Post("/proxy/testar", adminproxy.Test).Timeout(30 * time.Second).Name("admin.proxy.test")
+	admin.Get("/financeiro", adminfinanceiro.Index).Name("admin.financeiro.index")
+	admin.Post("/financeiro/faturas", adminfinanceiro.StoreFatura).Name("admin.financeiro.faturas.store")
+	admin.Patch("/financeiro/faturas/{fatura}/pagar", adminfinanceiro.MarcarPago).Name("admin.financeiro.faturas.pagar")
+	admin.Patch("/financeiro/faturas/{fatura}/cancelar", adminfinanceiro.Cancelar).Name("admin.financeiro.faturas.cancelar")
+	admin.Delete("/financeiro/faturas/{fatura}", adminfinanceiro.DestroyFatura).Name("admin.financeiro.faturas.destroy")
+	admin.Get("/integracoes", adminintegracoes.Show).Name("admin.integracoes.show")
+	admin.Put("/integracoes", adminintegracoes.Update).Name("admin.integracoes.update")
+	admin.Post("/integracoes/testar-asaas", adminintegracoes.TestAsaas).Timeout(15 * time.Second).Name("admin.integracoes.test_asaas")
+	admin.Post("/integracoes/testar-stripe", adminintegracoes.TestStripe).Timeout(15 * time.Second).Name("admin.integracoes.test_stripe")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

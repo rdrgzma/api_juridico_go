@@ -24,4 +24,5 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000016_add_equipe_whitelabel_flags", Run: addEquipeWhitelabelFlags},
 	{Name: "2026_12_06_000017_add_user_profile_fields", Run: addUserProfileFields},
 	{Name: "2026_12_06_000018_create_agenda_tables", Run: createAgendaTables},
+	{Name: "2026_12_06_000019_create_financeiro_e_gateways", Run: createFinanceiroEGateways},
 }
