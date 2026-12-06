@@ -6,6 +6,7 @@ interface SharedUser {
     name: string;
     email: string;
     role: string;
+    avatar_url?: string;
 }
 
 interface PortalClienteMeta {
@@ -70,6 +71,7 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
         ...(permiteAPI ? [{ href: '/portal/chaves', label: 'Minhas Chaves API' }] : []),
         { href: '/portal/usos', label: 'Histórico de Uso' },
         { href: '/portal/calculos', label: 'Meus Cálculos' },
+        { href: '/portal/perfil', label: 'Meu Perfil' },
         ...(permiteAPI ? [{ href: '/portal/documentacao', label: 'Documentação API' }] : []),
     ];
 
@@ -154,9 +156,23 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                             Calculadora
                         </Link>
                         {user && (
-                            <span className="hidden text-slate-500 sm:inline">
-                                {user.name} ({user.email})
-                            </span>
+                            <Link
+                                href="/portal/perfil"
+                                className="hidden items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1 text-slate-600 hover:bg-slate-100 sm:flex"
+                            >
+                                {user.avatar_url ? (
+                                    <img
+                                        src={user.avatar_url}
+                                        alt={user.name}
+                                        className="h-5 w-5 rounded-full object-cover"
+                                    />
+                                ) : (
+                                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                                        {user.name?.[0]?.toUpperCase() ?? 'U'}
+                                    </span>
+                                )}
+                                <span className="font-medium text-slate-800">{user.name}</span>
+                            </Link>
                         )}
                         <button
                             type="button"

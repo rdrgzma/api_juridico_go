@@ -23,8 +23,11 @@ type User struct {
 	RememberToken   *string    `json:"-"`
 	Role            Role       `json:"role" db:",default"`
 	Ativo           bool       `json:"ativo"`
-	ClienteID       *int64     `json:"cliente_id"`
-	UltimoLogin     *time.Time `json:"ultimo_login"`
+	ClienteID          *int64     `json:"cliente_id"`
+	AvatarURL          string     `json:"avatar_url"`
+	Whatsapp           string     `json:"whatsapp"`
+	EnderecoEscritorio string     `json:"endereco_escritorio"`
+	UltimoLogin        *time.Time `json:"ultimo_login"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 

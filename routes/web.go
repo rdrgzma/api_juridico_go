@@ -25,6 +25,7 @@ import (
 	portaldashboard "app/handlers/portal/dashboard"
 	portaldocs "app/handlers/portal/docs"
 	portalequipe "app/handlers/portal/equipe"
+	portalperfil "app/handlers/portal/perfil"
 	portalrelatorios "app/handlers/portal/relatorios"
 	portalusos "app/handlers/portal/usos"
 	portalweb "app/handlers/portal/webarea"
@@ -81,6 +82,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Post("/equipe", portalequipe.Store).Name("portal.equipe.store")
 	portal.Patch("/equipe/{membro}", portalequipe.Toggle).Name("portal.equipe.toggle")
 	portal.Put("/equipe/whitelabel", portalequipe.SaveWhiteLabel).Name("portal.equipe.whitelabel")
+	portal.Get("/perfil", portalperfil.Show).Name("portal.perfil.show")
+	portal.Put("/perfil", portalperfil.Update).Name("portal.perfil.update")
 	portal.Get("/documentacao", portaldocs.Show).Name("portal.docs.show")
 
 	// Área Web do Cliente (/portal/web) — todos os recursos da API integrados no painel visual
@@ -137,6 +140,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	admin.Get("/eventos", admineventos.Index).Name("admin.eventos.index")
 	admin.Get("/admins", adminadmins.Index).Name("admin.admins.index")
 	admin.Post("/admins", adminadmins.Store).Name("admin.admins.store")
+	admin.Put("/admins/{admin}", adminadmins.Update).Name("admin.admins.update")
 	admin.Patch("/admins/{admin}", adminadmins.Toggle).Name("admin.admins.toggle")
 	admin.Get("/proxy", adminproxy.Show).Name("admin.proxy.show")
 	admin.Put("/proxy", adminproxy.Update).Name("admin.proxy.update")

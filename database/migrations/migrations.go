@@ -22,4 +22,5 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000014_create_fase1_tables", Run: createFase1Tables},
 	{Name: "2026_12_06_000015_create_fase2_tables", Run: createFase2Tables},
 	{Name: "2026_12_06_000016_add_equipe_whitelabel_flags", Run: addEquipeWhitelabelFlags},
+	{Name: "2026_12_06_000017_add_user_profile_fields", Run: addUserProfileFields},
 }

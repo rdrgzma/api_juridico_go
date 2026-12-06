@@ -243,6 +243,7 @@ func Update(r *web.Request) *web.Response {
 		obs = &trimmed
 	}
 
+	oldEmail := cliente.Email
 	cliente.Nome = form.Nome
 	cliente.Email = form.Email
 	cliente.Empresa = strings.TrimSpace(form.Empresa)
@@ -267,6 +268,21 @@ func Update(r *web.Request) *web.Response {
 
 	if err := model.Save(r, &cliente); err != nil {
 		return web.Fail(err)
+	}
+
+	if oldEmail != cliente.Email {
+		if user, uErr := model.Query[models.User]().
+			WhereEq("cliente_id", cliente.ID).
+			WhereEq("email", oldEmail).
+			First(r); uErr == nil {
+			if _, existsErr := model.Query[models.User]().
+				WhereEq("email", cliente.Email).
+				WhereNe("id", user.ID).
+				First(r); db.IsNotFound(existsErr) {
+				user.Email = cliente.Email
+				_ = model.Save(r, &user)
+			}
+		}
 	}
 
 	if len(strings.TrimSpace(form.SenhaPortal)) >= 6 {
