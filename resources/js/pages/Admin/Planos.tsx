@@ -22,6 +22,7 @@ interface PlanoRow {
     inclui_agenda: boolean;
     agenda_multiplos_colaboradores: boolean;
     inclui_cadastros_juridicos: boolean;
+    inclui_ged: boolean;
     ativo: boolean;
     ordem: number;
     total_clientes: number;
@@ -64,6 +65,7 @@ export default function Planos({ planos }: Props) {
         inclui_agenda: true,
         agenda_multiplos_colaboradores: false,
         inclui_cadastros_juridicos: true,
+        inclui_ged: true,
         ordem: planos.length + 1,
         ativo: true,
         aplicar_aos_clientes: false,
@@ -86,6 +88,7 @@ export default function Planos({ planos }: Props) {
             inclui_agenda: true,
             agenda_multiplos_colaboradores: false,
             inclui_cadastros_juridicos: true,
+            inclui_ged: true,
             ordem: planos.length + 1,
             ativo: true,
             aplicar_aos_clientes: false,
@@ -110,6 +113,7 @@ export default function Planos({ planos }: Props) {
             inclui_agenda: Boolean(p.inclui_agenda),
             agenda_multiplos_colaboradores: Boolean(p.agenda_multiplos_colaboradores),
             inclui_cadastros_juridicos: Boolean(p.inclui_cadastros_juridicos),
+            inclui_ged: Boolean(p.inclui_ged),
             ordem: p.ordem,
             ativo: p.ativo,
             aplicar_aos_clientes: false,
@@ -305,6 +309,12 @@ export default function Planos({ planos }: Props) {
                                                 Cadastros (Clientes &amp; Processos):{' '}
                                                 <span className={p.inclui_cadastros_juridicos ? 'text-emerald-700' : 'text-slate-400'}>
                                                     {p.inclui_cadastros_juridicos ? 'Incluído' : 'Não incluído'}
+                                                </span>
+                                            </p>
+                                            <p className="mt-0.5 text-[11px] font-medium text-slate-700">
+                                                GED (Documentos):{' '}
+                                                <span className={p.inclui_ged ? 'text-emerald-700' : 'text-slate-400'}>
+                                                    {p.inclui_ged ? 'Incluído' : 'Não incluído'}
                                                 </span>
                                             </p>
                                         </div>
@@ -590,6 +600,18 @@ export default function Planos({ planos }: Props) {
                                             className="rounded border-slate-300"
                                         />
                                         Incluir Cadastros Jurídicos (Clientes do Escritório, Processos por CPF/CNPJ, Histórico e Comentários)
+                                    </label>
+                                </div>
+
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.inclui_ged}
+                                            onChange={(e) => form.setData('inclui_ged', e.target.checked)}
+                                            className="rounded border-slate-300"
+                                        />
+                                        Incluir GED (Gestão Eletrônica de Documentos — Clientes, Processos, Globais &amp; Privados)
                                     </label>
                                 </div>
 

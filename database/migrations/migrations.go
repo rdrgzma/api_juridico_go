@@ -27,4 +27,5 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000019_create_financeiro_e_gateways", Run: createFinanceiroEGateways},
 	{Name: "2026_12_06_000020_create_cadastros_juridicos", Run: createCadastrosJuridicos},
 	{Name: "2026_12_06_000021_enhance_clientes_pf_pj_and_processo_polos", Run: enhanceClientesPFPJAndProcessoPolos},
+	{Name: "2026_12_06_000022_create_ged_documentos", Run: createGedDocumentos},
 }

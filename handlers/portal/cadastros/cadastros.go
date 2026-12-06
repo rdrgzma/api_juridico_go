@@ -855,6 +855,44 @@ func ProcessosShow(r *web.Request) *web.Response {
 		ORDER BY nome ASC
 	`, cli.ID)
 
+	permiteGED := cli.GedHabilitado || user.IsAdmin()
+	var docsGed []struct {
+		ID           int64     `json:"id" db:"id"`
+		UUID         string    `json:"uuid" db:"uuid"`
+		OwnerUserID  int64     `json:"owner_user_id" db:"owner_user_id"`
+		OwnerNome    string    `json:"owner_nome" db:"owner_nome"`
+		Visibilidade string    `json:"visibilidade" db:"visibilidade"`
+		Titulo       string    `json:"titulo" db:"titulo"`
+		Categoria    string    `json:"categoria" db:"categoria"`
+		NomeOriginal string    `json:"nome_original" db:"nome_original"`
+		TamanhoBytes int64     `json:"tamanho_bytes" db:"tamanho_bytes"`
+		CreatedAt    time.Time `json:"created_at" db:"created_at"`
+	}
+	if permiteGED {
+		docsGed, _ = db.Select[struct {
+			ID           int64     `json:"id" db:"id"`
+			UUID         string    `json:"uuid" db:"uuid"`
+			OwnerUserID  int64     `json:"owner_user_id" db:"owner_user_id"`
+			OwnerNome    string    `json:"owner_nome" db:"owner_nome"`
+			Visibilidade string    `json:"visibilidade" db:"visibilidade"`
+			Titulo       string    `json:"titulo" db:"titulo"`
+			Categoria    string    `json:"categoria" db:"categoria"`
+			NomeOriginal string    `json:"nome_original" db:"nome_original"`
+			TamanhoBytes int64     `json:"tamanho_bytes" db:"tamanho_bytes"`
+			CreatedAt    time.Time `json:"created_at" db:"created_at"`
+		}](r, `
+			SELECT gd.id, gd.uuid, gd.owner_user_id, COALESCE(u.name, '') AS owner_nome,
+			       gd.visibilidade, gd.titulo, gd.categoria, gd.nome_original, gd.tamanho_bytes, gd.created_at
+			FROM ged_documentos gd
+			LEFT JOIN users u ON u.id = gd.owner_user_id
+			WHERE gd.escopo_tenant = 'portal'
+			  AND gd.cliente_id = ?
+			  AND gd.processo_juridico_id = ?
+			  AND (gd.visibilidade = 'escritorio' OR gd.owner_user_id = ?)
+			ORDER BY gd.id DESC
+		`, cli.ID, proc.ID, user.ID)
+	}
+
 	return inertia.Render("Portal/ProcessoDetalhe", inertia.Props{
 		"processo":         proc,
 		"clienteVinculado": clienteVinculado,
@@ -863,6 +901,8 @@ func ProcessosShow(r *web.Request) *web.Response {
 		"comentarios":      comentarios,
 		"clientesOpts":     clientesOpts,
 		"permiteAgenda":    cli.AgendaHabilitada || user.IsAdmin(),
+		"permiteGED":       permiteGED,
+		"documentosGed":    docsGed,
 	})
 }
 

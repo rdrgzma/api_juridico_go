@@ -67,6 +67,19 @@ interface ClienteOpt {
     tipo_pessoa?: string;
 }
 
+interface GedDocMini {
+    id: number;
+    uuid: string;
+    owner_user_id: number;
+    owner_nome: string;
+    visibilidade: 'privado' | 'escritorio';
+    titulo: string;
+    categoria: string;
+    nome_original: string;
+    tamanho_bytes: number;
+    created_at: string;
+}
+
 interface Props {
     processo: ProcessoDetalheData;
     clienteVinculado: ClienteVinculado | null;
@@ -75,6 +88,8 @@ interface Props {
     comentarios: ComentarioRow[];
     clientesOpts: ClienteOpt[];
     permiteAgenda: boolean;
+    permiteGED?: boolean;
+    documentosGed?: GedDocMini[];
 }
 
 function isAudiencia(m: MovimentacaoRow): boolean {
@@ -108,7 +123,25 @@ export default function ProcessoDetalhe({
     comentarios,
     clientesOpts,
     permiteAgenda,
+    permiteGED = false,
+    documentosGed = [],
 }: Props) {
+    const gedForm = useForm({
+        arquivo: null as File | null,
+        titulo: '',
+        categoria: 'peticao',
+        visibilidade: 'escritorio' as 'escritorio' | 'privado',
+        cliente_advogado_id: processo.cliente_advogado_id ? String(processo.cliente_advogado_id) : '',
+        processo_juridico_id: String(processo.id),
+    });
+
+    function handleUploadGed(e: FormEvent) {
+        e.preventDefault();
+        gedForm.post('/portal/ged', {
+            forceFormData: true,
+            onSuccess: () => gedForm.reset('arquivo', 'titulo'),
+        });
+    }
     const [syncing, setSyncing] = useState(false);
     const [syncElapsed, setSyncElapsed] = useState(0);
     const [searchMov, setSearchMov] = useState('');
@@ -647,6 +680,95 @@ export default function ProcessoDetalhe({
                                 ))
                             )}
                         </div>
+
+                        {permiteGED && (
+                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-sm font-semibold text-slate-900">
+                                        GED do Processo ({documentosGed.length})
+                                    </h3>
+                                    <Link
+                                        href="/portal/ged"
+                                        className="text-[11px] font-medium text-indigo-600 hover:underline"
+                                    >
+                                        Abrir GED completo →
+                                    </Link>
+                                </div>
+
+                                <form onSubmit={handleUploadGed} className="mt-3 space-y-2 border-b border-slate-100 pb-3">
+                                    <input
+                                        type="file"
+                                        required
+                                        onChange={(e) =>
+                                            gedForm.setData('arquivo', e.target.files?.[0] ?? null)
+                                        }
+                                        className="block w-full text-[11px] text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-indigo-700"
+                                    />
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                        <input
+                                            type="text"
+                                            value={gedForm.data.titulo}
+                                            onChange={(e) => gedForm.setData('titulo', e.target.value)}
+                                            placeholder="Título do anexo (opcional)"
+                                            className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                                        />
+                                        <select
+                                            value={gedForm.data.visibilidade}
+                                            onChange={(e) =>
+                                                gedForm.setData(
+                                                    'visibilidade',
+                                                    e.target.value as 'escritorio' | 'privado',
+                                                )
+                                            }
+                                            className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                                        >
+                                            <option value="escritorio">Global do Escritório</option>
+                                            <option value="privado">Privado (Somente eu)</option>
+                                        </select>
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        disabled={gedForm.processing}
+                                        className="w-full rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                                    >
+                                        {gedForm.processing ? 'Enviando anexo...' : '+ Anexar ao Processo'}
+                                    </button>
+                                </form>
+
+                                <div className="mt-3 space-y-2">
+                                    {documentosGed.length === 0 ? (
+                                        <p className="text-center text-[11px] text-slate-400">
+                                            Nenhum documento anexado a este processo.
+                                        </p>
+                                    ) : (
+                                        documentosGed.map((gd) => (
+                                            <div
+                                                key={gd.uuid}
+                                                className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="truncate font-semibold text-slate-900">
+                                                        {gd.titulo}
+                                                    </p>
+                                                    <p className="truncate text-[10px] text-slate-500">
+                                                        {gd.visibilidade === 'privado' ? 'Privado' : 'Escritório'} ·{' '}
+                                                        {gd.owner_nome}
+                                                    </p>
+                                                </div>
+                                                <div className="flex shrink-0 gap-1">
+                                                    <a
+                                                        href={`/portal/ged/${gd.uuid}/download`}
+                                                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                                                    >
+                                                        Baixar
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
 

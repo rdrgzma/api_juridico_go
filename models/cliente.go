@@ -43,6 +43,7 @@ type Cliente struct {
 	AgendaHabilitada              bool                   `json:"agenda_habilitada"`
 	AgendaMultiplosColaboradores  bool                   `json:"agenda_multiplos_colaboradores"`
 	CadastrosJuridicosHabilitado  bool                   `json:"cadastros_juridicos_habilitado"`
+	GedHabilitado                 bool                   `json:"ged_habilitado"`
 	WhitelabelNome                string                 `json:"whitelabel_nome" db:",default"`
 	WhitelabelCabecalho           string                 `json:"whitelabel_cabecalho" db:",default"`
 	WhitelabelLogoURL             string                 `json:"whitelabel_logo_url" db:",default"`

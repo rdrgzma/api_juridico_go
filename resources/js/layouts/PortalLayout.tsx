@@ -21,6 +21,7 @@ interface PortalClienteMeta {
     permite_agenda?: boolean;
     agenda_multi_colaboradores?: boolean;
     permite_cadastros_juridicos?: boolean;
+    permite_ged?: boolean;
 }
 
 interface SharedProps {
@@ -113,6 +114,7 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
     const permiteEquipe = portalCliente?.permite_equipe_whitelabel ?? user?.role === 'admin';
     const permiteAgenda = portalCliente?.permite_agenda ?? user?.role === 'admin';
     const permiteCadastros = portalCliente?.permite_cadastros_juridicos ?? user?.role === 'admin';
+    const permiteGED = portalCliente?.permite_ged ?? user?.role === 'admin';
     const perfilInfo = PERFIL_BADGE[portalCliente?.perfil ?? 'api'] ?? PERFIL_BADGE.api;
 
     const navGroups: NavGroup[] = [
@@ -179,6 +181,15 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                               href: '/portal/processos',
                               label: 'Carteira de Processos',
                               icon: <Icon d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />,
+                          },
+                      ]
+                    : []),
+                ...(permiteGED
+                    ? [
+                          {
+                              href: '/portal/ged',
+                              label: 'GED / Documentos',
+                              icon: <Icon d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />,
                           },
                       ]
                     : []),

@@ -15,6 +15,7 @@ import (
 	admindashboard "app/handlers/admin/dashboard"
 	admineventos "app/handlers/admin/eventos"
 	adminfinanceiro "app/handlers/admin/financeiro"
+	adminged "app/handlers/admin/ged"
 	adminintegracoes "app/handlers/admin/integracoes"
 	adminleads "app/handlers/admin/leads"
 	adminplanos "app/handlers/admin/planos"
@@ -30,6 +31,7 @@ import (
 	portaldocs "app/handlers/portal/docs"
 	portalequipe "app/handlers/portal/equipe"
 	portalfaturas "app/handlers/portal/faturas"
+	portalged "app/handlers/portal/ged"
 	portalperfil "app/handlers/portal/perfil"
 	portalrelatorios "app/handlers/portal/relatorios"
 	portalusos "app/handlers/portal/usos"
@@ -113,6 +115,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Post("/processos/{processo}/movimentacoes", portalcadastros.StoreMovimentacao).Name("portal.processos.movimentacoes.store")
 	portal.Post("/processos/{processo}/comentarios", portalcadastros.StoreComentario).Name("portal.processos.comentarios.store")
 	portal.Delete("/processos/comentarios/{comentario}", portalcadastros.DestroyComentario).Name("portal.processos.comentarios.destroy")
+	portal.Get("/ged", portalged.Index).Name("portal.ged.index")
+	portal.Post("/ged", portalged.Store).Limits(web.Limits{Uploads: 25 << 20}).Name("portal.ged.store")
+	portal.Get("/ged/{uuid}/download", portalged.Download).Name("portal.ged.download")
+	portal.Put("/ged/{uuid}", portalged.UpdateMeta).Name("portal.ged.update")
+	portal.Delete("/ged/{uuid}", portalged.Destroy).Name("portal.ged.destroy")
 	portal.Get("/documentacao", portaldocs.Show).Name("portal.docs.show")
 
 	// Área Web do Cliente (/portal/web) — todos os recursos da API integrados no painel visual
@@ -183,6 +190,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	admin.Put("/integracoes", adminintegracoes.Update).Name("admin.integracoes.update")
 	admin.Post("/integracoes/testar-asaas", adminintegracoes.TestAsaas).Timeout(15 * time.Second).Name("admin.integracoes.test_asaas")
 	admin.Post("/integracoes/testar-stripe", adminintegracoes.TestStripe).Timeout(15 * time.Second).Name("admin.integracoes.test_stripe")
+	admin.Get("/ged", adminged.Index).Name("admin.ged.index")
+	admin.Post("/ged", adminged.Store).Limits(web.Limits{Uploads: 25 << 20}).Name("admin.ged.store")
+	admin.Get("/ged/{uuid}/download", adminged.Download).Name("admin.ged.download")
+	admin.Delete("/ged/{uuid}", adminged.Destroy).Name("admin.ged.destroy")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
