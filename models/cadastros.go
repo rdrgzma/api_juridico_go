@@ -6,8 +6,13 @@ type ClienteAdvogado struct {
 	ID           int64     `json:"id"`
 	ClienteID    int64     `json:"cliente_id"`
 	Nome         string    `json:"nome"`
+	RazaoSocial  string    `json:"razao_social" db:",default"`
 	CpfCnpj      string    `json:"cpf_cnpj" db:",default"`
 	CpfCnpjLimpo string    `json:"cpf_cnpj_limpo" db:",default"`
+	CPF          string    `json:"cpf" db:",default"`
+	CPFLimpo     string    `json:"cpf_limpo" db:",default"`
+	CNPJ         string    `json:"cnpj" db:",default"`
+	CNPJLimpo    string    `json:"cnpj_limpo" db:",default"`
 	TipoPessoa   string    `json:"tipo_pessoa" db:",default"`
 	Email        string    `json:"email" db:",default"`
 	Telefone     string    `json:"telefone" db:",default"`
@@ -26,6 +31,9 @@ type ProcessoJuridico struct {
 	ClienteID            int64      `json:"cliente_id"`
 	ClienteAdvogadoID    *int64     `json:"cliente_advogado_id"`
 	CpfCnpjVinculado     string     `json:"cpf_cnpj_vinculado" db:",default"`
+	VinculoTipo          string     `json:"vinculo_tipo" db:",default"`
+	PoloCliente          string     `json:"polo_cliente" db:",default"`
+	PartesJSON           string     `json:"partes_json" db:",default"`
 	NumeroCNJ            string     `json:"numero_cnj"`
 	Tribunal             string     `json:"tribunal" db:",default"`
 	Titulo               string     `json:"titulo" db:",default"`

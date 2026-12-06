@@ -7,6 +7,8 @@ interface ProcessoDetalheData {
     id: number;
     cliente_advogado_id: number | null;
     cpf_cnpj_vinculado: string;
+    vinculo_tipo: string;
+    polo_cliente: string;
     numero_cnj: string;
     tribunal: string;
     titulo: string;
@@ -18,9 +20,22 @@ interface ProcessoDetalheData {
 interface ClienteVinculado {
     id: number;
     nome: string;
+    razao_social?: string;
     cpf_cnpj: string;
+    cpf?: string;
+    cnpj?: string;
+    tipo_pessoa?: string;
     email: string;
     telefone: string;
+}
+
+interface ParteDetectada {
+    nome: string;
+    polo: string;
+    tipo_sugerido: string;
+    documento?: string;
+    cliente_existente_id?: number;
+    cliente_existente_nome?: string;
 }
 
 interface MovimentacaoRow {
@@ -45,12 +60,17 @@ interface ComentarioRow {
 interface ClienteOpt {
     id: number;
     nome: string;
+    razao_social?: string;
     cpf_cnpj: string;
+    cpf?: string;
+    cnpj?: string;
+    tipo_pessoa?: string;
 }
 
 interface Props {
     processo: ProcessoDetalheData;
     clienteVinculado: ClienteVinculado | null;
+    partes: ParteDetectada[];
     movimentacoes: MovimentacaoRow[];
     comentarios: ComentarioRow[];
     clientesOpts: ClienteOpt[];
@@ -74,9 +94,16 @@ function extractDateTime(m: MovimentacaoRow): string {
     return `${d ? d[3] : now.getFullYear()}-${d ? d[2] : pad(now.getMonth() + 1)}-${d ? d[1] : pad(now.getDate())}T${t ? t[1] : '09'}:${t ? t[2] : '00'}`;
 }
 
+const POLO_BADGE: Record<string, string> = {
+    ATIVO: 'bg-emerald-100 text-emerald-800',
+    PASSIVO: 'bg-rose-100 text-rose-800',
+    TERCEIRO: 'bg-amber-100 text-amber-800',
+};
+
 export default function ProcessoDetalhe({
     processo,
     clienteVinculado,
+    partes,
     movimentacoes,
     comentarios,
     clientesOpts,
@@ -111,8 +138,10 @@ export default function ProcessoDetalhe({
         tribunal: processo.tribunal,
         titulo: processo.titulo,
         fase: processo.fase,
-        cliente_advogado_id: processo.cliente_advogado_id ?? '',
+        cliente_advogado_id: processo.cliente_advogado_id ? String(processo.cliente_advogado_id) : '',
         cpf_cnpj_vinculado: processo.cpf_cnpj_vinculado || '',
+        vinculo_tipo: processo.vinculo_tipo || 'PF',
+        polo_cliente: processo.polo_cliente || '',
         observacoes: processo.observacoes || '',
     });
 
@@ -162,6 +191,15 @@ export default function ProcessoDetalhe({
             cliente_advogado_id: vincForm.data.cliente_advogado_id
                 ? Number(vincForm.data.cliente_advogado_id)
                 : null,
+        });
+    }
+
+    function handleVincularParte(pt: ParteDetectada) {
+        router.post(`/portal/processos/${processo.id}/vincular-parte`, {
+            nome: pt.nome,
+            polo: pt.polo,
+            documento: pt.documento || '',
+            tipo_sugerido: pt.tipo_sugerido || 'PF',
         });
     }
 
@@ -216,20 +254,34 @@ export default function ProcessoDetalhe({
                         <span>
                             {syncing
                                 ? `Sincronizando DataJud + DJEN... (${(syncElapsed / 1000).toFixed(1)}s)`
-                                : 'Sincronizar Movimentações (DataJud + DJEN)'}
+                                : 'Sincronizar Movimentações e Partes (DataJud + DJEN)'}
                         </span>
                     </button>
                 </div>
 
-                {/* Card Vínculo Cliente por CPF/CNPJ */}
+                {/* Card Edição Completa e Vínculo PF/PJ + Polo */}
                 <form
                     onSubmit={handleVincSave}
                     className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="text-sm font-semibold text-slate-900">
-                            Cliente Vinculado {clienteVinculado ? `— ${clienteVinculado.nome}` : ''}
-                        </h2>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-sm font-semibold text-slate-900">
+                                Dados &amp; Vínculo do Cliente {clienteVinculado ? `— ${clienteVinculado.nome}` : ''}
+                            </h2>
+                            {processo.polo_cliente && (
+                                <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${POLO_BADGE[processo.polo_cliente] ?? 'bg-slate-100 text-slate-700'}`}
+                                >
+                                    Polo {processo.polo_cliente}
+                                </span>
+                            )}
+                            {processo.vinculo_tipo && (
+                                <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                                    Vínculo {processo.vinculo_tipo}
+                                </span>
+                            )}
+                        </div>
                         {processo.ultimo_sincronizado_em && (
                             <span className="text-[11px] text-slate-400">
                                 Última sincronização:{' '}
@@ -237,27 +289,72 @@ export default function ProcessoDetalhe({
                             </span>
                         )}
                     </div>
+
                     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-12">
-                        <div className="sm:col-span-5">
-                            <label className="block text-[11px] font-medium text-slate-600">
-                                Selecionar Cliente
-                            </label>
+                        <div className="sm:col-span-4">
+                            <label className="block text-[11px] font-medium text-slate-600">Título / Ação</label>
+                            <input
+                                type="text"
+                                value={vincForm.data.titulo}
+                                onChange={(e) => vincForm.setData('titulo', e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-medium text-slate-600">Tribunal</label>
+                            <input
+                                type="text"
+                                value={vincForm.data.tribunal}
+                                onChange={(e) => vincForm.setData('tribunal', e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                        </div>
+                        <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-medium text-slate-600">Cliente</label>
                             <select
                                 value={vincForm.data.cliente_advogado_id}
                                 onChange={(e) => vincForm.setData('cliente_advogado_id', e.target.value)}
                                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                             >
-                                <option value="">Vincular automaticamente pelo CPF/CNPJ</option>
+                                <option value="">Sem vínculo / Automático via doc</option>
                                 {clientesOpts.map((c) => (
                                     <option key={c.id} value={c.id}>
-                                        {c.nome} {c.cpf_cnpj ? `(${c.cpf_cnpj})` : ''}
+                                        {c.nome} ({c.tipo_pessoa || 'PF'})
                                     </option>
                                 ))}
                             </select>
                         </div>
-                        <div className="sm:col-span-4">
+                        <div className="sm:col-span-3">
                             <label className="block text-[11px] font-medium text-slate-600">
-                                CPF / CNPJ para Vínculo
+                                Vínculo PF / PJ
+                            </label>
+                            <select
+                                value={vincForm.data.vinculo_tipo}
+                                onChange={(e) => vincForm.setData('vinculo_tipo', e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            >
+                                <option value="PF">Pessoa Física (PF)</option>
+                                <option value="PJ">Pessoa Jurídica (PJ)</option>
+                            </select>
+                        </div>
+                        <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-medium text-slate-600">
+                                Polo do Cliente
+                            </label>
+                            <select
+                                value={vincForm.data.polo_cliente}
+                                onChange={(e) => vincForm.setData('polo_cliente', e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            >
+                                <option value="">Não definido</option>
+                                <option value="ATIVO">Polo Ativo</option>
+                                <option value="PASSIVO">Polo Passivo</option>
+                                <option value="TERCEIRO">Terceiro / Interessado</option>
+                            </select>
+                        </div>
+                        <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-medium text-slate-600">
+                                CPF / CNPJ Vinculado
                             </label>
                             <input
                                 type="text"
@@ -267,15 +364,65 @@ export default function ProcessoDetalhe({
                                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
                             />
                         </div>
+                        <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-medium text-slate-600">Fase</label>
+                            <select
+                                value={vincForm.data.fase}
+                                onChange={(e) => vincForm.setData('fase', e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            >
+                                <option value="conhecimento">Conhecimento</option>
+                                <option value="recursal">Recursal</option>
+                                <option value="execucao">Execução</option>
+                                <option value="arquivado">Arquivado</option>
+                                <option value="outro">Outro</option>
+                            </select>
+                        </div>
                         <div className="flex items-end sm:col-span-3">
                             <button
                                 type="submit"
                                 className="w-full rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
                             >
-                                Salvar Vínculo
+                                Salvar Alterações
                             </button>
                         </div>
                     </div>
+
+                    {partes.length > 0 && (
+                        <div className="mt-4 border-t border-slate-100 pt-3">
+                            <p className="text-[11px] font-semibold text-slate-700">
+                                Partes Detectadas no Processo (clique para vincular ou gerar cliente automaticamente):
+                            </p>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                                {partes.map((pt, idx) => {
+                                    const isCurrent =
+                                        clienteVinculado &&
+                                        pt.cliente_existente_id === clienteVinculado.id &&
+                                        processo.polo_cliente === pt.polo;
+                                    return (
+                                        <button
+                                            key={idx}
+                                            type="button"
+                                            onClick={() => handleVincularParte(pt)}
+                                            className={`rounded-xl border px-3 py-1.5 text-left text-[11px] transition ${
+                                                isCurrent
+                                                    ? 'border-indigo-500 bg-indigo-600 text-white'
+                                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50'
+                                            }`}
+                                        >
+                                            <span className="font-semibold">{pt.polo}:</span> {pt.nome}{' '}
+                                            <span className="opacity-75">({pt.tipo_sugerido})</span>
+                                            {isCurrent
+                                                ? ' · Vinculado'
+                                                : pt.cliente_existente_id
+                                                  ? ' · Vincular existente'
+                                                  : ' · Gerar cliente'}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
                 </form>
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

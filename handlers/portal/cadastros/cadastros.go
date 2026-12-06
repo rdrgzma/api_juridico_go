@@ -1,20 +1,31 @@
 package cadastros
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
+	"golang.org/x/text/unicode/norm"
 
 	"app/handlers/portal/portalctx"
 	"app/juridico/cnj"
+	"app/juridico/domain"
 	"app/models"
 	"app/services"
+)
+
+var (
+	reCPF     = regexp.MustCompile(`\b\d{3}\.\d{3}\.\d{3}-\d{2}\b`)
+	reCNPJ    = regexp.MustCompile(`\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b`)
+	rePJSufix = regexp.MustCompile(`(?i)\b(LTDA|S/?A|S\.A\.|EIRELI|ME|EPP|SLU|BANCO|CAIXA|MUNICIPIO|ESTADO|UNIAO|FAZENDA|INSS|INSTITUTO|FUNDACAO|CONDOMINIO|ASSOCIACAO|COOPERATIVA|COMERCIO|INDUSTRIA|SERVICOS|HOLDING|CONSTRUTORA)\b`)
 )
 
 func onlyDigits(s string) string {
@@ -25,6 +36,38 @@ func onlyDigits(s string) string {
 		}
 	}
 	return b.String()
+}
+
+func normalizeCompare(s string) string {
+	t := norm.NFD.String(strings.ToLower(strings.TrimSpace(s)))
+	var b strings.Builder
+	lastSpace := false
+	for _, r := range t {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+			lastSpace = false
+		} else if !lastSpace {
+			b.WriteByte(' ')
+			lastSpace = true
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func inferirTipoPessoa(nome, docLimpo string) string {
+	if len(docLimpo) >= 14 {
+		return "PJ"
+	}
+	if len(docLimpo) == 11 {
+		return "PF"
+	}
+	if rePJSufix.MatchString(nome) {
+		return "PJ"
+	}
+	return "PF"
 }
 
 func resolveCadastrosAccess(r *web.Request) (*models.User, models.Cliente, *web.Response) {
@@ -42,30 +85,112 @@ func resolveCadastrosAccess(r *web.Request) (*models.User, models.Cliente, *web.
 	return user, cli, nil
 }
 
-// ---------- CLIENTES DO ESCRITÓRIO ----------
+// ---------- CLIENTES DO ESCRITÓRIO (PF, PJ ou PF+PJ) ----------
 
 type clienteAdvRow struct {
-	ID              int64  `json:"id" db:"id"`
-	ClienteID       int64  `json:"cliente_id" db:"cliente_id"`
-	Nome            string `json:"nome" db:"nome"`
-	CpfCnpj         string `json:"cpf_cnpj" db:"cpf_cnpj"`
-	CpfCnpjLimpo    string `json:"cpf_cnpj_limpo" db:"cpf_cnpj_limpo"`
-	TipoPessoa      string `json:"tipo_pessoa" db:"tipo_pessoa"`
-	Email           string `json:"email" db:"email"`
-	Telefone        string `json:"telefone" db:"telefone"`
-	Observacoes     string `json:"observacoes" db:"observacoes"`
-	Ativo           bool   `json:"ativo" db:"ativo"`
-	TotalProcessos  int64  `json:"total_processos" db:"total_processos"`
+	ID             int64  `json:"id" db:"id"`
+	ClienteID      int64  `json:"cliente_id" db:"cliente_id"`
+	Nome           string `json:"nome" db:"nome"`
+	RazaoSocial    string `json:"razao_social" db:"razao_social"`
+	CpfCnpj        string `json:"cpf_cnpj" db:"cpf_cnpj"`
+	CpfCnpjLimpo   string `json:"cpf_cnpj_limpo" db:"cpf_cnpj_limpo"`
+	CPF            string `json:"cpf" db:"cpf"`
+	CPFLimpo       string `json:"cpf_limpo" db:"cpf_limpo"`
+	CNPJ           string `json:"cnpj" db:"cnpj"`
+	CNPJLimpo      string `json:"cnpj_limpo" db:"cnpj_limpo"`
+	TipoPessoa     string `json:"tipo_pessoa" db:"tipo_pessoa"`
+	Email          string `json:"email" db:"email"`
+	Telefone       string `json:"telefone" db:"telefone"`
+	Observacoes    string `json:"observacoes" db:"observacoes"`
+	Ativo          bool   `json:"ativo" db:"ativo"`
+	TotalProcessos int64  `json:"total_processos" db:"total_processos"`
 }
 
 type clienteAdvInput struct {
 	Nome        string `json:"nome"`
+	RazaoSocial string `json:"razao_social"`
+	CPF         string `json:"cpf"`
+	CNPJ        string `json:"cnpj"`
 	CpfCnpj     string `json:"cpf_cnpj"`
 	TipoPessoa  string `json:"tipo_pessoa"`
 	Email       string `json:"email"`
 	Telefone    string `json:"telefone"`
 	Observacoes string `json:"observacoes"`
 	Ativo       bool   `json:"ativo"`
+}
+
+func normalizarDocsCliente(input clienteAdvInput) (cpf, cpfLimpo, cnpj, cnpjLimpo, legacy, legacyLimpo, tipo string) {
+	cpf = strings.TrimSpace(input.CPF)
+	cnpj = strings.TrimSpace(input.CNPJ)
+	raw := strings.TrimSpace(input.CpfCnpj)
+
+	if cpf == "" && cnpj == "" && raw != "" {
+		d := onlyDigits(raw)
+		if len(d) >= 14 {
+			cnpj = raw
+		} else if d != "" {
+			cpf = raw
+		}
+	}
+
+	cpfLimpo = onlyDigits(cpf)
+	cnpjLimpo = onlyDigits(cnpj)
+
+	switch {
+	case cpf != "" && cnpj != "":
+		legacy = cpf + " / " + cnpj
+		legacyLimpo = cpfLimpo
+	case cnpj != "":
+		legacy = cnpj
+		legacyLimpo = cnpjLimpo
+	default:
+		legacy = cpf
+		legacyLimpo = cpfLimpo
+	}
+
+	reqTipo := strings.ToUpper(strings.TrimSpace(input.TipoPessoa))
+	switch {
+	case cpfLimpo != "" && cnpjLimpo != "":
+		tipo = "AMBOS"
+	case reqTipo == "AMBOS":
+		tipo = "AMBOS"
+	case reqTipo == "PJ" || (reqTipo == "" && cnpjLimpo != ""):
+		tipo = "PJ"
+	case reqTipo == "PF" || (reqTipo == "" && cpfLimpo != ""):
+		tipo = "PF"
+	default:
+		tipo = inferirTipoPessoa(input.Nome, legacyLimpo)
+	}
+	return
+}
+
+func autoVincularProcessosDoCliente(r *web.Request, reg models.ClienteAdvogado) int64 {
+	var total int64
+	if reg.CPFLimpo != "" {
+		res, err := db.Exec(r, `
+			UPDATE processos_juridicos
+			SET cliente_advogado_id = ?, vinculo_tipo = 'PF'
+			WHERE cliente_id = ? AND (cliente_advogado_id IS NULL OR cliente_advogado_id = 0)
+			  AND REPLACE(REPLACE(REPLACE(REPLACE(cpf_cnpj_vinculado, '.', ''), '-', ''), '/', ''), ' ', '') = ?
+		`, reg.ID, reg.ClienteID, reg.CPFLimpo)
+		if err == nil {
+			n, _ := res.RowsAffected()
+			total += n
+		}
+	}
+	if reg.CNPJLimpo != "" {
+		res, err := db.Exec(r, `
+			UPDATE processos_juridicos
+			SET cliente_advogado_id = ?, vinculo_tipo = 'PJ'
+			WHERE cliente_id = ? AND (cliente_advogado_id IS NULL OR cliente_advogado_id = 0)
+			  AND REPLACE(REPLACE(REPLACE(REPLACE(cpf_cnpj_vinculado, '.', ''), '-', ''), '/', ''), ' ', '') = ?
+		`, reg.ID, reg.ClienteID, reg.CNPJLimpo)
+		if err == nil {
+			n, _ := res.RowsAffected()
+			total += n
+		}
+	}
+	return total
 }
 
 func ClientesIndex(r *web.Request) *web.Response {
@@ -75,7 +200,8 @@ func ClientesIndex(r *web.Request) *web.Response {
 	}
 
 	rows, err := db.Select[clienteAdvRow](r, `
-		SELECT ca.id, ca.cliente_id, ca.nome, ca.cpf_cnpj, ca.cpf_cnpj_limpo,
+		SELECT ca.id, ca.cliente_id, ca.nome, ca.razao_social,
+		       ca.cpf_cnpj, ca.cpf_cnpj_limpo, ca.cpf, ca.cpf_limpo, ca.cnpj, ca.cnpj_limpo,
 		       ca.tipo_pessoa, ca.email, ca.telefone, ca.observacoes, ca.ativo,
 		       (SELECT COUNT(*) FROM processos_juridicos pj WHERE pj.cliente_advogado_id = ca.id) AS total_processos
 		FROM clientes_advogado ca
@@ -108,22 +234,18 @@ func ClientesStore(r *web.Request) *web.Response {
 		return web.RedirectRoute("portal.clientes_adv.index")
 	}
 
-	docRaw := strings.TrimSpace(input.CpfCnpj)
-	docLimpo := onlyDigits(docRaw)
-	tipo := strings.ToUpper(strings.TrimSpace(input.TipoPessoa))
-	if tipo != "PJ" && tipo != "PF" {
-		if len(docLimpo) > 11 {
-			tipo = "PJ"
-		} else {
-			tipo = "PF"
-		}
-	}
+	cpf, cpfLimpo, cnpj, cnpjLimpo, legacy, legacyLimpo, tipo := normalizarDocsCliente(input)
 
 	reg := models.ClienteAdvogado{
 		ClienteID:    cli.ID,
 		Nome:         nome,
-		CpfCnpj:      docRaw,
-		CpfCnpjLimpo: docLimpo,
+		RazaoSocial:  strings.TrimSpace(input.RazaoSocial),
+		CPF:          cpf,
+		CPFLimpo:     cpfLimpo,
+		CNPJ:         cnpj,
+		CNPJLimpo:    cnpjLimpo,
+		CpfCnpj:      legacy,
+		CpfCnpjLimpo: legacyLimpo,
 		TipoPessoa:   tipo,
 		Email:        strings.TrimSpace(input.Email),
 		Telefone:     strings.TrimSpace(input.Telefone),
@@ -134,23 +256,10 @@ func ClientesStore(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	// Vincula automaticamente processos já cadastrados com este CPF/CNPJ
-	var vinculados int64
-	if docLimpo != "" {
-		res, err := db.Exec(r, `
-			UPDATE processos_juridicos
-			SET cliente_advogado_id = ?
-			WHERE cliente_id = ? AND (cliente_advogado_id IS NULL OR cliente_advogado_id = 0)
-			  AND REPLACE(REPLACE(REPLACE(REPLACE(cpf_cnpj_vinculado, '.', ''), '-', ''), '/', ''), ' ', '') = ?
-		`, reg.ID, cli.ID, docLimpo)
-		if err == nil {
-			vinculados, _ = res.RowsAffected()
-		}
-	}
-
+	vinculados := autoVincularProcessosDoCliente(r, reg)
 	msg := fmt.Sprintf("Cliente '%s' cadastrado com sucesso.", reg.Nome)
 	if vinculados > 0 {
-		msg = fmt.Sprintf("Cliente '%s' cadastrado e vinculado automaticamente a %d processo(s) pelo CPF/CNPJ.", reg.Nome, vinculados)
+		msg = fmt.Sprintf("Cliente '%s' cadastrado e vinculado automaticamente a %d processo(s).", reg.Nome, vinculados)
 	}
 	r.Session().Flash("toast", msg)
 	return web.RedirectRoute("portal.clientes_adv.index")
@@ -183,12 +292,15 @@ func ClientesUpdate(r *web.Request) *web.Response {
 	if n := strings.TrimSpace(input.Nome); n != "" {
 		reg.Nome = n
 	}
-	reg.CpfCnpj = strings.TrimSpace(input.CpfCnpj)
-	reg.CpfCnpjLimpo = onlyDigits(reg.CpfCnpj)
-	tipo := strings.ToUpper(strings.TrimSpace(input.TipoPessoa))
-	if tipo == "PF" || tipo == "PJ" {
-		reg.TipoPessoa = tipo
-	}
+	cpf, cpfLimpo, cnpj, cnpjLimpo, legacy, legacyLimpo, tipo := normalizarDocsCliente(input)
+	reg.RazaoSocial = strings.TrimSpace(input.RazaoSocial)
+	reg.CPF = cpf
+	reg.CPFLimpo = cpfLimpo
+	reg.CNPJ = cnpj
+	reg.CNPJLimpo = cnpjLimpo
+	reg.CpfCnpj = legacy
+	reg.CpfCnpjLimpo = legacyLimpo
+	reg.TipoPessoa = tipo
 	reg.Email = strings.TrimSpace(input.Email)
 	reg.Telefone = strings.TrimSpace(input.Telefone)
 	reg.Observacoes = strings.TrimSpace(input.Observacoes)
@@ -198,15 +310,7 @@ func ClientesUpdate(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if reg.CpfCnpjLimpo != "" {
-		_, _ = db.Exec(r, `
-			UPDATE processos_juridicos
-			SET cliente_advogado_id = ?
-			WHERE cliente_id = ? AND (cliente_advogado_id IS NULL OR cliente_advogado_id = 0)
-			  AND REPLACE(REPLACE(REPLACE(REPLACE(cpf_cnpj_vinculado, '.', ''), '-', ''), '/', ''), ' ', '') = ?
-		`, reg.ID, cli.ID, reg.CpfCnpjLimpo)
-	}
-
+	autoVincularProcessosDoCliente(r, reg)
 	r.Session().Flash("toast", "Dados do cliente atualizados.")
 	return web.RedirectRoute("portal.clientes_adv.index")
 }
@@ -238,7 +342,165 @@ func ClientesDestroy(r *web.Request) *web.Response {
 	return web.RedirectRoute("portal.clientes_adv.index")
 }
 
-// ---------- CARTEIRA DE PROCESSOS, MOVIMENTAÇÕES E COMENTÁRIOS ----------
+// ---------- PARTES DETECTADAS & AUTO-VÍNCULO ----------
+
+type ParteDetectada struct {
+	Nome                  string `json:"nome"`
+	Polo                  string `json:"polo"` // ATIVO | PASSIVO | TERCEIRO
+	TipoSugerido          string `json:"tipo_sugerido"`
+	Documento             string `json:"documento,omitempty"`
+	ClienteExistenteID    *int64 `json:"cliente_existente_id,omitempty"`
+	ClienteExistenteNome  string `json:"cliente_existente_nome,omitempty"`
+}
+
+func extrairPartesDoProcesso(apiProc *domain.Processo) []ParteDetectada {
+	if apiProc == nil {
+		return nil
+	}
+
+	// Indexa possíveis CPFs/CNPJs próximos ao nome nas publicações
+	var textosPub []string
+	for _, pub := range apiProc.Publicacoes {
+		if pub.Texto != "" {
+			textosPub = append(textosPub, pub.Texto)
+		}
+	}
+	textoUnico := strings.Join(textosPub, "\n")
+
+	encontrarDoc := func(nome string) string {
+		if textoUnico == "" || nome == "" {
+			return ""
+		}
+		idx := strings.Index(strings.ToUpper(textoUnico), strings.ToUpper(nome))
+		if idx < 0 {
+			return ""
+		}
+		fim := idx + len(nome) + 120
+		if fim > len(textoUnico) {
+			fim = len(textoUnico)
+		}
+		trecho := textoUnico[idx:fim]
+		if m := reCNPJ.FindString(trecho); m != "" {
+			return m
+		}
+		if m := reCPF.FindString(trecho); m != "" {
+			return m
+		}
+		return ""
+	}
+
+	seen := make(map[string]bool)
+	var out []ParteDetectada
+	addPolo := func(polo string, list []domain.Parte) {
+		for _, pt := range list {
+			nome := strings.TrimSpace(pt.Nome)
+			if nome == "" {
+				continue
+			}
+			key := polo + "|" + normalizeCompare(nome)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			doc := encontrarDoc(nome)
+			out = append(out, ParteDetectada{
+				Nome:         nome,
+				Polo:         polo,
+				TipoSugerido: inferirTipoPessoa(nome, onlyDigits(doc)),
+				Documento:    doc,
+			})
+		}
+	}
+
+	addPolo("ATIVO", apiProc.Polos.Ativo)
+	addPolo("PASSIVO", apiProc.Polos.Passivo)
+	addPolo("TERCEIRO", apiProc.Polos.Terceiros)
+	return out
+}
+
+func associarClientesExistentesNasPartes(r *web.Request, cliID int64, partes []ParteDetectada) []ParteDetectada {
+	clientes, err := model.Query[models.ClienteAdvogado]().WhereEq("cliente_id", cliID).Get(r)
+	if err != nil || len(clientes) == 0 {
+		return partes
+	}
+	for i := range partes {
+		pDoc := onlyDigits(partes[i].Documento)
+		pNorm := normalizeCompare(partes[i].Nome)
+		for _, ca := range clientes {
+			matchDoc := pDoc != "" && (pDoc == ca.CPFLimpo || pDoc == ca.CNPJLimpo || pDoc == ca.CpfCnpjLimpo)
+			matchNome := pNorm != "" && (pNorm == normalizeCompare(ca.Nome) || (ca.RazaoSocial != "" && pNorm == normalizeCompare(ca.RazaoSocial)))
+			if matchDoc || matchNome {
+				idCopy := ca.ID
+				partes[i].ClienteExistenteID = &idCopy
+				partes[i].ClienteExistenteNome = ca.Nome
+				break
+			}
+		}
+	}
+	return partes
+}
+
+// ---------- PREVIEW CNJ (AUTO-DETECÇÃO ANTES DE SALVAR) ----------
+
+func PreverCNJ(r *web.Request) *web.Response {
+	_, cli, fail := resolveCadastrosAccess(r)
+	if fail != nil {
+		return fail
+	}
+
+	var input struct {
+		Numero string `json:"numero"`
+	}
+	if err := r.BindInto(&input); err != nil {
+		return web.JSON(map[string]any{"ok": false, "erro": "Informe o número do processo."})
+	}
+
+	parsed := cnj.Parse(input.Numero)
+	if !parsed.Valido {
+		return web.JSON(map[string]any{"ok": false, "erro": "Número fora do padrão CNJ."})
+	}
+
+	inicio := time.Now()
+	svcs := services.From(r)
+	if svcs == nil || svcs.Orquestrador == nil {
+		return web.JSON(map[string]any{"ok": false, "erro": "Orquestrador indisponível."})
+	}
+
+	apiProc, avisos, err := svcs.Orquestrador.ConsultarProcessoDetalhado(r, parsed.Formatado, true, "completo")
+	elapsed := time.Since(inicio).Milliseconds()
+	if err != nil || apiProc == nil {
+		return web.JSON(map[string]any{
+			"ok":         true,
+			"encontrado": false,
+			"numero_cnj": parsed.Formatado,
+			"tribunal":   parsed.Tribunal,
+			"tempo_ms":   elapsed,
+			"avisos":     avisos,
+			"partes":     []ParteDetectada{},
+		})
+	}
+
+	partes := associarClientesExistentesNasPartes(r, cli.ID, extrairPartesDoProcesso(apiProc))
+	var valorCentavos int64
+	if apiProc.ValorCausa != nil && *apiProc.ValorCausa > 0 {
+		valorCentavos = int64(*apiProc.ValorCausa * 100)
+	}
+
+	return web.JSON(map[string]any{
+		"ok":                   true,
+		"encontrado":           true,
+		"numero_cnj":           apiProc.Numero,
+		"tribunal":             apiProc.Tribunal,
+		"titulo":               apiProc.Titulo,
+		"valor_causa_centavos": valorCentavos,
+		"partes":               partes,
+		"total_movimentacoes":  len(apiProc.Movimentacoes),
+		"tempo_ms":             elapsed,
+		"avisos":               avisos,
+	})
+}
+
+// ---------- CARTEIRA DE PROCESSOS ----------
 
 type processoRow struct {
 	ID                   int64      `json:"id" db:"id"`
@@ -246,7 +508,10 @@ type processoRow struct {
 	ClienteAdvogadoID    *int64     `json:"cliente_advogado_id" db:"cliente_advogado_id"`
 	ClienteAdvNome       string     `json:"cliente_adv_nome" db:"cliente_adv_nome"`
 	ClienteAdvDoc        string     `json:"cliente_adv_doc" db:"cliente_adv_doc"`
+	ClienteAdvTipo       string     `json:"cliente_adv_tipo" db:"cliente_adv_tipo"`
 	CpfCnpjVinculado     string     `json:"cpf_cnpj_vinculado" db:"cpf_cnpj_vinculado"`
+	VinculoTipo          string     `json:"vinculo_tipo" db:"vinculo_tipo"`
+	PoloCliente          string     `json:"polo_cliente" db:"polo_cliente"`
 	NumeroCNJ            string     `json:"numero_cnj" db:"numero_cnj"`
 	Tribunal             string     `json:"tribunal" db:"tribunal"`
 	Titulo               string     `json:"titulo" db:"titulo"`
@@ -265,34 +530,83 @@ type processoInput struct {
 	Fase               string `json:"fase"`
 	ClienteAdvogadoID  *int64 `json:"cliente_advogado_id"`
 	CpfCnpjVinculado   string `json:"cpf_cnpj_vinculado"`
+	VinculoTipo        string `json:"vinculo_tipo"`
+	PoloCliente        string `json:"polo_cliente"`
+	ParteNomeAuto      string `json:"parte_nome_auto"`
+	GerarClienteAuto   bool   `json:"gerar_cliente_auto"`
 	ValorCausaCentavos int64  `json:"valor_causa_centavos"`
 	Observacoes        string `json:"observacoes"`
 	SincronizarAgora   bool   `json:"sincronizar_agora"`
 }
 
-func resolveClientePorDocOuID(r *web.Request, cliID int64, explicitID *int64, docRaw string) (*int64, string) {
+type clienteOptRow struct {
+	ID          int64  `json:"id" db:"id"`
+	Nome        string `json:"nome" db:"nome"`
+	RazaoSocial string `json:"razao_social" db:"razao_social"`
+	CpfCnpj     string `json:"cpf_cnpj" db:"cpf_cnpj"`
+	CPF         string `json:"cpf" db:"cpf"`
+	CNPJ        string `json:"cnpj" db:"cnpj"`
+	TipoPessoa  string `json:"tipo_pessoa" db:"tipo_pessoa"`
+}
+
+func resolveClientePorDocOuID(r *web.Request, cliID int64, explicitID *int64, docRaw, vinculoReq string) (*int64, string, string) {
+	vinc := strings.ToUpper(strings.TrimSpace(vinculoReq))
+	if vinc != "PF" && vinc != "PJ" {
+		vinc = ""
+	}
+
 	if explicitID != nil && *explicitID > 0 {
 		if ca, err := model.Query[models.ClienteAdvogado]().
 			WhereEq("id", *explicitID).
 			WhereEq("cliente_id", cliID).
 			First(r); err == nil {
+			if vinc == "" {
+				if ca.TipoPessoa == "PJ" || (ca.CNPJ != "" && ca.CPF == "") {
+					vinc = "PJ"
+				} else {
+					vinc = "PF"
+				}
+			}
 			doc := strings.TrimSpace(docRaw)
 			if doc == "" {
-				doc = ca.CpfCnpj
+				if vinc == "PJ" && ca.CNPJ != "" {
+					doc = ca.CNPJ
+				} else if ca.CPF != "" {
+					doc = ca.CPF
+				} else {
+					doc = ca.CpfCnpj
+				}
 			}
-			return &ca.ID, doc
+			return &ca.ID, doc, vinc
 		}
 	}
+
 	limpo := onlyDigits(docRaw)
 	if limpo != "" {
-		if ca, err := model.Query[models.ClienteAdvogado]().
-			WhereEq("cliente_id", cliID).
-			WhereEq("cpf_cnpj_limpo", limpo).
-			First(r); err == nil {
-			return &ca.ID, strings.TrimSpace(docRaw)
+		if ca, err := db.SelectOne[models.ClienteAdvogado](r, `
+			SELECT * FROM clientes_advogado
+			WHERE cliente_id = ? AND (cpf_limpo = ? OR cnpj_limpo = ? OR cpf_cnpj_limpo = ?)
+			LIMIT 1
+		`, cliID, limpo, limpo, limpo); err == nil {
+			if vinc == "" {
+				if limpo == ca.CNPJLimpo || len(limpo) >= 14 {
+					vinc = "PJ"
+				} else {
+					vinc = "PF"
+				}
+			}
+			return &ca.ID, strings.TrimSpace(docRaw), vinc
 		}
 	}
-	return nil, strings.TrimSpace(docRaw)
+
+	if vinc == "" {
+		if len(limpo) >= 14 {
+			vinc = "PJ"
+		} else {
+			vinc = "PF"
+		}
+	}
+	return nil, strings.TrimSpace(docRaw), vinc
 }
 
 func ProcessosIndex(r *web.Request) *web.Response {
@@ -305,7 +619,9 @@ func ProcessosIndex(r *web.Request) *web.Response {
 		SELECT pj.id, pj.cliente_id, pj.cliente_advogado_id,
 		       COALESCE(ca.nome, '') AS cliente_adv_nome,
 		       COALESCE(ca.cpf_cnpj, '') AS cliente_adv_doc,
-		       pj.cpf_cnpj_vinculado, pj.numero_cnj, pj.tribunal, pj.titulo, pj.fase,
+		       COALESCE(ca.tipo_pessoa, '') AS cliente_adv_tipo,
+		       pj.cpf_cnpj_vinculado, pj.vinculo_tipo, pj.polo_cliente,
+		       pj.numero_cnj, pj.tribunal, pj.titulo, pj.fase,
 		       pj.valor_causa_centavos, pj.observacoes, pj.ultimo_sincronizado_em,
 		       (SELECT COUNT(*) FROM processo_movimentacoes pm WHERE pm.processo_juridico_id = pj.id) AS total_movimentacoes,
 		       (SELECT COUNT(*) FROM processo_comentarios pc WHERE pc.processo_juridico_id = pj.id) AS total_comentarios
@@ -318,11 +634,12 @@ func ProcessosIndex(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	clientesOpts, _ := db.Select[struct {
-		ID      int64  `json:"id" db:"id"`
-		Nome    string `json:"nome" db:"nome"`
-		CpfCnpj string `json:"cpf_cnpj" db:"cpf_cnpj"`
-	}](r, `SELECT id, nome, cpf_cnpj FROM clientes_advogado WHERE cliente_id = ? AND ativo = 1 ORDER BY nome ASC`, cli.ID)
+	clientesOpts, _ := db.Select[clienteOptRow](r, `
+		SELECT id, nome, razao_social, cpf_cnpj, cpf, cnpj, tipo_pessoa
+		FROM clientes_advogado
+		WHERE cliente_id = ? AND ativo = 1
+		ORDER BY nome ASC
+	`, cli.ID)
 
 	return inertia.Render("Portal/Processos", inertia.Props{
 		"processos":    rows,
@@ -355,7 +672,26 @@ func ProcessosStore(r *web.Request) *web.Response {
 		}
 	}
 
-	clienteAdvID, docVinc := resolveClientePorDocOuID(r, cli.ID, input.ClienteAdvogadoID, input.CpfCnpjVinculado)
+	clienteAdvID, docVinc, vincTipo := resolveClientePorDocOuID(r, cli.ID, input.ClienteAdvogadoID, input.CpfCnpjVinculado, input.VinculoTipo)
+	polo := normalizarPolo(input.PoloCliente)
+
+	// Se o usuário escolheu diretamente uma parte detectada no preview antes de salvar e ainda não existe cliente, cria automaticamente
+	if clienteAdvID == nil && strings.TrimSpace(input.ParteNomeAuto) != "" {
+		novoCli, errCreate := encontrarOuCriarClienteDaParte(r, cli.ID, ParteDetectada{
+			Nome:         strings.TrimSpace(input.ParteNomeAuto),
+			Polo:         polo,
+			Documento:    docVinc,
+			TipoSugerido: vincTipo,
+		})
+		if errCreate == nil && novoCli != nil {
+			clienteAdvID = &novoCli.ID
+			if novoCli.TipoPessoa == "PJ" {
+				vincTipo = "PJ"
+			} else {
+				vincTipo = "PF"
+			}
+		}
+	}
 
 	fase := strings.ToLower(strings.TrimSpace(input.Fase))
 	switch fase {
@@ -368,6 +704,9 @@ func ProcessosStore(r *web.Request) *web.Response {
 		ClienteID:          cli.ID,
 		ClienteAdvogadoID:  clienteAdvID,
 		CpfCnpjVinculado:   docVinc,
+		VinculoTipo:        vincTipo,
+		PoloCliente:        polo,
+		PartesJSON:         "[]",
 		NumeroCNJ:          num,
 		Tribunal:           tribunal,
 		Titulo:             strings.TrimSpace(input.Titulo),
@@ -380,17 +719,90 @@ func ProcessosStore(r *web.Request) *web.Response {
 	}
 
 	if input.SincronizarAgora {
-		novas, tempoMs, _ := sincronizarProcessoInterno(r, &proc)
-		r.Session().Flash("toast", fmt.Sprintf("Processo cadastrado e sincronizado em %d ms (%d movimentação(ões) importada(s)).", tempoMs, novas))
+		novas, tempoMs, autoMsg, _ := sincronizarProcessoInterno(r, &proc, input.GerarClienteAuto || clienteAdvID == nil, polo)
+		msg := fmt.Sprintf("Processo cadastrado e sincronizado em %d ms (%d movimentação(ões)).", tempoMs, novas)
+		if autoMsg != "" {
+			msg += " " + autoMsg
+		}
+		r.Session().Flash("toast", msg)
 		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
 	}
 
 	msg := fmt.Sprintf("Processo %s cadastrado na carteira.", proc.NumeroCNJ)
 	if clienteAdvID != nil {
-		msg = fmt.Sprintf("Processo %s cadastrado e vinculado ao cliente com sucesso.", proc.NumeroCNJ)
+		msg = fmt.Sprintf("Processo %s cadastrado e vinculado ao cliente (%s).", proc.NumeroCNJ, vincTipo)
 	}
 	r.Session().Flash("toast", msg)
 	return web.RedirectRoute("portal.processos.index")
+}
+
+func normalizarPolo(raw string) string {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "ATIVO", "AUTOR", "REQUERENTE":
+		return "ATIVO"
+	case "PASSIVO", "REU", "RÉU", "REQUERIDO":
+		return "PASSIVO"
+	case "TERCEIRO", "INTERESSADO":
+		return "TERCEIRO"
+	default:
+		return ""
+	}
+}
+
+func encontrarOuCriarClienteDaParte(r *web.Request, cliID int64, parte ParteDetectada) (*models.ClienteAdvogado, error) {
+	nome := strings.TrimSpace(parte.Nome)
+	if nome == "" {
+		return nil, fmt.Errorf("nome da parte vazio")
+	}
+	docLimpo := onlyDigits(parte.Documento)
+	pNorm := normalizeCompare(nome)
+
+	// 1. Procura cliente existente por documento ou nome
+	existentes, _ := model.Query[models.ClienteAdvogado]().WhereEq("cliente_id", cliID).Get(r)
+	for i := range existentes {
+		ca := &existentes[i]
+		matchDoc := docLimpo != "" && (docLimpo == ca.CPFLimpo || docLimpo == ca.CNPJLimpo || docLimpo == ca.CpfCnpjLimpo)
+		matchNome := pNorm != "" && (pNorm == normalizeCompare(ca.Nome) || (ca.RazaoSocial != "" && pNorm == normalizeCompare(ca.RazaoSocial)))
+		if matchDoc || matchNome {
+			return ca, nil
+		}
+	}
+
+	// 2. Gera automaticamente novo ClienteAdvogado com o nome da parte
+	tipo := inferirTipoPessoa(nome, docLimpo)
+	if parte.TipoSugerido == "PJ" || parte.TipoSugerido == "PF" {
+		if docLimpo == "" {
+			tipo = parte.TipoSugerido
+		}
+	}
+	var cpf, cpfL, cnpj, cnpjL, razao string
+	if tipo == "PJ" {
+		cnpj = strings.TrimSpace(parte.Documento)
+		cnpjL = docLimpo
+		razao = nome
+	} else {
+		cpf = strings.TrimSpace(parte.Documento)
+		cpfL = docLimpo
+	}
+
+	novo := models.ClienteAdvogado{
+		ClienteID:    cliID,
+		Nome:         nome,
+		RazaoSocial:  razao,
+		CPF:          cpf,
+		CPFLimpo:     cpfL,
+		CNPJ:         cnpj,
+		CNPJLimpo:    cnpjL,
+		CpfCnpj:      strings.TrimSpace(parte.Documento),
+		CpfCnpjLimpo: docLimpo,
+		TipoPessoa:   tipo,
+		Observacoes:  "Cadastrado automaticamente a partir da parte do processo.",
+		Ativo:        true,
+	}
+	if err := model.Create(r, &novo); err != nil {
+		return nil, err
+	}
+	return &novo, nil
 }
 
 func ProcessosShow(r *web.Request) *web.Response {
@@ -419,6 +831,12 @@ func ProcessosShow(r *web.Request) *web.Response {
 		}
 	}
 
+	var partes []ParteDetectada
+	if strings.TrimSpace(proc.PartesJSON) != "" {
+		_ = json.Unmarshal([]byte(proc.PartesJSON), &partes)
+	}
+	partes = associarClientesExistentesNasPartes(r, cli.ID, partes)
+
 	movs, _ := model.Query[models.ProcessoMovimentacao]().
 		WhereEq("processo_juridico_id", proc.ID).
 		OrderByDesc("data_movimento").
@@ -430,15 +848,17 @@ func ProcessosShow(r *web.Request) *web.Response {
 		OrderByDesc("id").
 		Get(r)
 
-	clientesOpts, _ := db.Select[struct {
-		ID      int64  `json:"id" db:"id"`
-		Nome    string `json:"nome" db:"nome"`
-		CpfCnpj string `json:"cpf_cnpj" db:"cpf_cnpj"`
-	}](r, `SELECT id, nome, cpf_cnpj FROM clientes_advogado WHERE cliente_id = ? AND ativo = 1 ORDER BY nome ASC`, cli.ID)
+	clientesOpts, _ := db.Select[clienteOptRow](r, `
+		SELECT id, nome, razao_social, cpf_cnpj, cpf, cnpj, tipo_pessoa
+		FROM clientes_advogado
+		WHERE cliente_id = ? AND ativo = 1
+		ORDER BY nome ASC
+	`, cli.ID)
 
 	return inertia.Render("Portal/ProcessoDetalhe", inertia.Props{
 		"processo":         proc,
 		"clienteVinculado": clienteVinculado,
+		"partes":           partes,
 		"movimentacoes":    movs,
 		"comentarios":      comentarios,
 		"clientesOpts":     clientesOpts,
@@ -487,19 +907,92 @@ func ProcessosUpdate(r *web.Request) *web.Response {
 	proc.ValorCausaCentavos = max(int64(0), input.ValorCausaCentavos)
 	proc.Observacoes = strings.TrimSpace(input.Observacoes)
 
-	clienteAdvID, docVinc := resolveClientePorDocOuID(r, cli.ID, input.ClienteAdvogadoID, input.CpfCnpjVinculado)
+	clienteAdvID, docVinc, vincTipo := resolveClientePorDocOuID(r, cli.ID, input.ClienteAdvogadoID, input.CpfCnpjVinculado, input.VinculoTipo)
 	proc.ClienteAdvogadoID = clienteAdvID
 	proc.CpfCnpjVinculado = docVinc
+	proc.VinculoTipo = vincTipo
+	if input.PoloCliente != "" {
+		proc.PoloCliente = normalizarPolo(input.PoloCliente)
+	} else if input.PoloCliente == "" {
+		proc.PoloCliente = ""
+	}
 
 	if err := model.Save(r, &proc); err != nil {
 		return web.Fail(err)
 	}
 
-	r.Session().Flash("toast", "Processo atualizado e vínculo salvo.")
+	r.Session().Flash("toast", "Dados e vínculo do processo salvos.")
 	if strings.Contains(r.Request.Header.Get("Referer"), fmt.Sprintf("/portal/processos/%d", proc.ID)) {
 		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
 	}
 	return web.RedirectRoute("portal.processos.index")
+}
+
+func VincularParte(r *web.Request) *web.Response {
+	_, cli, fail := resolveCadastrosAccess(r)
+	if fail != nil {
+		return fail
+	}
+
+	id, err := r.PathInt("processo")
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	proc, err := model.Query[models.ProcessoJuridico]().
+		WhereEq("id", id).
+		WhereEq("cliente_id", cli.ID).
+		First(r)
+	if err != nil {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	var input struct {
+		Nome         string `json:"nome"`
+		Polo         string `json:"polo"`
+		Documento    string `json:"documento"`
+		TipoSugerido string `json:"tipo_sugerido"`
+	}
+	if err := r.BindInto(&input); err != nil || strings.TrimSpace(input.Nome) == "" {
+		r.Session().Flash("erro", "Informe a parte do processo para vincular.")
+		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+	}
+
+	parte := ParteDetectada{
+		Nome:         strings.TrimSpace(input.Nome),
+		Polo:         normalizarPolo(input.Polo),
+		Documento:    strings.TrimSpace(input.Documento),
+		TipoSugerido: strings.ToUpper(strings.TrimSpace(input.TipoSugerido)),
+	}
+	ca, err := encontrarOuCriarClienteDaParte(r, cli.ID, parte)
+	if err != nil || ca == nil {
+		r.Session().Flash("erro", "Não foi possível vincular ou criar o cliente desta parte.")
+		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+	}
+
+	proc.ClienteAdvogadoID = &ca.ID
+	proc.PoloCliente = parte.Polo
+	if parte.TipoSugerido == "PJ" || ca.TipoPessoa == "PJ" {
+		proc.VinculoTipo = "PJ"
+		if ca.CNPJ != "" {
+			proc.CpfCnpjVinculado = ca.CNPJ
+		}
+	} else {
+		proc.VinculoTipo = "PF"
+		if ca.CPF != "" {
+			proc.CpfCnpjVinculado = ca.CPF
+		}
+	}
+	if proc.CpfCnpjVinculado == "" {
+		proc.CpfCnpjVinculado = parte.Documento
+	}
+
+	if err := model.Save(r, &proc); err != nil {
+		return web.Fail(err)
+	}
+
+	r.Session().Flash("toast", fmt.Sprintf("Processo vinculado a '%s' (Polo %s · %s).", ca.Nome, proc.PoloCliente, proc.VinculoTipo))
+	return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
 }
 
 func ProcessosDestroy(r *web.Request) *web.Response {
@@ -548,8 +1041,11 @@ func SincronizarMovimentacoes(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	novas, tempoMs, avisos := sincronizarProcessoInterno(r, &proc)
+	novas, tempoMs, autoMsg, avisos := sincronizarProcessoInterno(r, &proc, proc.ClienteAdvogadoID == nil, proc.PoloCliente)
 	msg := fmt.Sprintf("Sincronização concluída em %d ms · %d nova(s) movimentação(ões) salva(s).", tempoMs, novas)
+	if autoMsg != "" {
+		msg += " " + autoMsg
+	}
 	if len(avisos) > 0 {
 		msg += " " + strings.Join(avisos, " ")
 	}
@@ -557,17 +1053,17 @@ func SincronizarMovimentacoes(r *web.Request) *web.Response {
 	return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
 }
 
-func sincronizarProcessoInterno(r *web.Request, proc *models.ProcessoJuridico) (int, int64, []string) {
+func sincronizarProcessoInterno(r *web.Request, proc *models.ProcessoJuridico, autoVincular bool, poloPreferido string) (int, int64, string, []string) {
 	inicio := time.Now()
 	svcs := services.From(r)
 	if svcs == nil || svcs.Orquestrador == nil {
-		return 0, 0, []string{"Orquestrador indisponível."}
+		return 0, 0, "", []string{"Orquestrador indisponível."}
 	}
 
 	apiProc, avisos, err := svcs.Orquestrador.ConsultarProcessoDetalhado(r, proc.NumeroCNJ, true, "completo")
 	elapsed := time.Since(inicio).Milliseconds()
 	if err != nil || apiProc == nil {
-		return 0, elapsed, avisos
+		return 0, elapsed, "", avisos
 	}
 
 	if proc.Titulo == "" && apiProc.Titulo != "" {
@@ -578,6 +1074,84 @@ func sincronizarProcessoInterno(r *web.Request, proc *models.ProcessoJuridico) (
 	}
 	if proc.ValorCausaCentavos == 0 && apiProc.ValorCausa != nil && *apiProc.ValorCausa > 0 {
 		proc.ValorCausaCentavos = int64(*apiProc.ValorCausa * 100)
+	}
+
+	partes := extrairPartesDoProcesso(apiProc)
+	if len(partes) > 0 {
+		if rawPartes, mErr := json.Marshal(partes); mErr == nil {
+			proc.PartesJSON = string(rawPartes)
+		}
+	}
+
+	var autoMsg string
+	partesComCli := associarClientesExistentesNasPartes(r, proc.ClienteID, partes)
+
+	// Se cliente já estiver vinculado, detecta automaticamente o polo se ainda não estiver preenchido
+	if proc.ClienteAdvogadoID != nil && proc.PoloCliente == "" {
+		for _, pt := range partesComCli {
+			if pt.ClienteExistenteID != nil && *pt.ClienteExistenteID == *proc.ClienteAdvogadoID {
+				proc.PoloCliente = pt.Polo
+				break
+			}
+		}
+	}
+
+	// Se ainda não há cliente vinculado, tenta vincular a um cadastrado ou criar automaticamente a partir de uma das partes
+	if proc.ClienteAdvogadoID == nil && autoVincular && len(partesComCli) > 0 {
+		var escolhida *ParteDetectada
+		// 1) Procura qualquer parte que já corresponda a um cliente cadastrado
+		for i := range partesComCli {
+			if partesComCli[i].ClienteExistenteID != nil {
+				if poloPreferido == "" || partesComCli[i].Polo == poloPreferido {
+					escolhida = &partesComCli[i]
+					break
+				}
+			}
+		}
+		if escolhida == nil {
+			for i := range partesComCli {
+				if partesComCli[i].ClienteExistenteID != nil {
+					escolhida = &partesComCli[i]
+					break
+				}
+			}
+		}
+		// 2) Se nenhum cadastrado casou, pega a parte do polo preferido (ou primeira parte encontrada) e cria cliente
+		if escolhida == nil {
+			if poloPreferido != "" {
+				for i := range partesComCli {
+					if partesComCli[i].Polo == poloPreferido {
+						escolhida = &partesComCli[i]
+						break
+					}
+				}
+			}
+			if escolhida == nil {
+				escolhida = &partesComCli[0]
+			}
+		}
+
+		if escolhida != nil {
+			if ca, err := encontrarOuCriarClienteDaParte(r, proc.ClienteID, *escolhida); err == nil && ca != nil {
+				proc.ClienteAdvogadoID = &ca.ID
+				proc.PoloCliente = escolhida.Polo
+				if ca.TipoPessoa == "PJ" || escolhida.TipoSugerido == "PJ" {
+					proc.VinculoTipo = "PJ"
+					if ca.CNPJ != "" {
+						proc.CpfCnpjVinculado = ca.CNPJ
+					}
+				} else {
+					proc.VinculoTipo = "PF"
+					if ca.CPF != "" {
+						proc.CpfCnpjVinculado = ca.CPF
+					}
+				}
+				if proc.CpfCnpjVinculado == "" {
+					proc.CpfCnpjVinculado = escolhida.Documento
+				}
+				autoMsg = fmt.Sprintf("Vinculado automaticamente a '%s' (Polo %s).", ca.Nome, proc.PoloCliente)
+			}
+		}
 	}
 
 	now := time.Now().UTC()
@@ -640,7 +1214,7 @@ func sincronizarProcessoInterno(r *web.Request, proc *models.ProcessoJuridico) (
 		}
 	}
 
-	return novas, elapsed, avisos
+	return novas, elapsed, autoMsg, avisos
 }
 
 type movimentacaoInput struct {
