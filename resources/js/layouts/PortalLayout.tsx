@@ -1,4 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 interface SharedUser {
@@ -41,14 +42,36 @@ interface PortalLayoutProps {
 interface NavItem {
     href: string;
     label: string;
+    icon: ReactNode;
     highlight?: boolean;
 }
 
+interface NavGroup {
+    title: string;
+    items: NavItem[];
+}
+
 const PERFIL_BADGE: Record<string, { label: string; className: string }> = {
-    web: { label: 'Cliente Web', className: 'bg-indigo-100 text-indigo-800' },
-    api: { label: 'Perfil API', className: 'bg-slate-100 text-slate-700' },
-    ambos: { label: 'Web + API', className: 'bg-emerald-100 text-emerald-800' },
+    web: { label: 'Cliente Web', className: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200' },
+    api: { label: 'Perfil API', className: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200' },
+    ambos: { label: 'Web + API', className: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' },
 };
+
+function Icon({ d }: { d: string }) {
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-4 w-4 shrink-0"
+        >
+            <path d={d} />
+        </svg>
+    );
+}
 
 export default function PortalLayout({ title, subtitle, children }: PortalLayoutProps) {
     const page = usePage<SharedProps>();
@@ -57,22 +80,97 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
     const toast = page.props.flash?.toast;
     const erro = page.props.flash?.erro;
     const currentPath = page.url.split('?')[0];
+    const [mobileOpen, setMobileOpen] = useState(false);
 
     const permiteWeb = portalCliente?.permite_web ?? user?.role === 'admin';
     const permiteAPI = portalCliente?.permite_api ?? true;
     const permiteEquipe = portalCliente?.permite_equipe_whitelabel ?? user?.role === 'admin';
     const perfilInfo = PERFIL_BADGE[portalCliente?.perfil ?? 'api'] ?? PERFIL_BADGE.api;
 
-    const navItems: NavItem[] = [
-        ...(permiteWeb ? [{ href: '/portal/web', label: 'Área Web', highlight: true }] : []),
-        { href: '/portal', label: 'Meu Plano & Cota' },
-        { href: '/portal/relatorios', label: 'Relatórios' },
-        ...(permiteEquipe ? [{ href: '/portal/equipe', label: 'Equipe & Marca' }] : []),
-        ...(permiteAPI ? [{ href: '/portal/chaves', label: 'Minhas Chaves API' }] : []),
-        { href: '/portal/usos', label: 'Histórico de Uso' },
-        { href: '/portal/calculos', label: 'Meus Cálculos' },
-        { href: '/portal/perfil', label: 'Meu Perfil' },
-        ...(permiteAPI ? [{ href: '/portal/documentacao', label: 'Documentação API' }] : []),
+    const navGroups: NavGroup[] = [
+        {
+            title: 'Plataforma',
+            items: [
+                ...(permiteWeb
+                    ? [
+                          {
+                              href: '/portal/web',
+                              label: 'Área Web',
+                              highlight: true,
+                              icon: <Icon d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0h4" />,
+                          },
+                      ]
+                    : []),
+                {
+                    href: '/portal',
+                    label: 'Meu Plano & Cota',
+                    icon: <Icon d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />,
+                },
+            ],
+        },
+        {
+            title: 'Operação Jurídica',
+            items: [
+                {
+                    href: '/calculadora',
+                    label: 'Calculadora Judicial',
+                    icon: <Icon d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />,
+                },
+                {
+                    href: '/portal/calculos',
+                    label: 'Meus Cálculos',
+                    icon: <Icon d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />,
+                },
+                {
+                    href: '/portal/relatorios',
+                    label: 'Relatórios',
+                    icon: <Icon d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />,
+                },
+            ],
+        },
+        ...(permiteAPI
+            ? [
+                  {
+                      title: 'API & Desenvolvedor',
+                      items: [
+                          {
+                              href: '/portal/chaves',
+                              label: 'Minhas Chaves API',
+                              icon: <Icon d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />,
+                          },
+                          {
+                              href: '/portal/usos',
+                              label: 'Histórico de Uso',
+                              icon: <Icon d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />,
+                          },
+                          {
+                              href: '/portal/documentacao',
+                              label: 'Documentação API',
+                              icon: <Icon d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />,
+                          },
+                      ],
+                  },
+              ]
+            : []),
+        {
+            title: 'Escritório & Conta',
+            items: [
+                ...(permiteEquipe
+                    ? [
+                          {
+                              href: '/portal/equipe',
+                              label: 'Equipe & Marca',
+                              icon: <Icon d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />,
+                          },
+                      ]
+                    : []),
+                {
+                    href: '/portal/perfil',
+                    label: 'Meu Perfil',
+                    icon: <Icon d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />,
+                },
+            ],
+        },
     ];
 
     function isActive(href: string) {
@@ -86,155 +184,193 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
         router.post('/logout');
     }
 
-    return (
-        <div className="min-h-screen bg-slate-50 text-slate-900">
-            <header className="border-b border-slate-200 bg-white">
-                <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
-                    <div className="flex items-center gap-6">
-                        <Link
-                            href={permiteWeb && !permiteAPI ? '/portal/web' : '/portal'}
-                            className="flex items-center gap-2.5"
-                        >
-                            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white">
-                                RJ
-                            </div>
-                            <div className="leading-tight">
-                                <div className="flex items-center gap-2">
-                                    <span className="block text-sm font-semibold text-slate-900">
-                                        Portal do Cliente
-                                    </span>
-                                    <span
-                                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${perfilInfo.className}`}
-                                    >
-                                        {perfilInfo.label}
-                                    </span>
-                                </div>
-                                <span className="block text-[11px] text-slate-500">
-                                    Robô Jurídico {permiteWeb ? 'Plataforma Web' : 'API'}
-                                </span>
-                            </div>
-                        </Link>
+    const sidebarContent = (
+        <div className="flex h-full flex-col">
+            <div className="border-b border-slate-100 px-4 py-4">
+                <Link
+                    href={permiteWeb && !permiteAPI ? '/portal/web' : '/portal'}
+                    className="flex items-center gap-3"
+                    onClick={() => setMobileOpen(false)}
+                >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white shadow-xs">
+                        RJ
+                    </div>
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-semibold text-slate-900">
+                                Robô Jurídico
+                            </span>
+                        </div>
+                        <span className="block truncate text-[11px] text-slate-500">
+                            Portal do Cliente
+                        </span>
+                    </div>
+                </Link>
+                <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${perfilInfo.className}`}>
+                        {perfilInfo.label}
+                    </span>
+                    {portalCliente?.plano && (
+                        <span className="truncate rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium uppercase text-slate-600">
+                            {portalCliente.plano}
+                        </span>
+                    )}
+                </div>
+            </div>
 
-                        <nav className="hidden items-center gap-1 md:flex">
-                            {navItems.map((item) => {
+            <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+                {navGroups.map((group) => (
+                    <div key={group.title}>
+                        <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                            {group.title}
+                        </p>
+                        <div className="space-y-0.5">
+                            {group.items.map((item) => {
                                 const active = isActive(item.href);
-
                                 return (
                                     <Link
                                         key={item.href}
                                         href={item.href}
-                                        className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                                        onClick={() => setMobileOpen(false)}
+                                        className={`flex items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-medium transition ${
                                             active
                                                 ? item.highlight
-                                                    ? 'bg-indigo-600 text-white'
-                                                    : 'bg-slate-900 text-white'
+                                                    ? 'bg-indigo-600 text-white shadow-xs'
+                                                    : 'bg-slate-900 text-white shadow-xs'
                                                 : item.highlight
-                                                  ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                                                  ? 'bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100'
                                                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                                         }`}
                                     >
-                                        {item.label}
+                                        {item.icon}
+                                        <span>{item.label}</span>
                                     </Link>
                                 );
                             })}
-                        </nav>
+                        </div>
                     </div>
+                ))}
+            </nav>
 
-                    <div className="flex items-center gap-3 text-xs">
-                        {user?.role === 'admin' && (
-                            <Link
-                                href="/admin"
-                                className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500"
-                            >
-                                Painel Admin
-                            </Link>
-                        )}
-                        <Link
-                            href="/calculadora"
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                            Calculadora
-                        </Link>
-                        {user && (
-                            <Link
-                                href="/portal/perfil"
-                                className="hidden items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1 text-slate-600 hover:bg-slate-100 sm:flex"
-                            >
-                                {user.avatar_url ? (
-                                    <img
-                                        src={user.avatar_url}
-                                        alt={user.name}
-                                        className="h-5 w-5 rounded-full object-cover"
-                                    />
-                                ) : (
-                                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
-                                        {user.name?.[0]?.toUpperCase() ?? 'U'}
-                                    </span>
-                                )}
-                                <span className="font-medium text-slate-800">{user.name}</span>
-                            </Link>
-                        )}
-                        <button
-                            type="button"
-                            onClick={handleLogout}
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-rose-50 hover:text-rose-700"
-                        >
-                            Sair
-                        </button>
-                    </div>
-                </div>
-
-                {/* Navegação Mobile */}
-                <div className="flex gap-1 overflow-x-auto border-t border-slate-100 px-4 py-2 md:hidden">
-                    {navItems.map((item) => {
-                        const active = isActive(item.href);
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                                    active
-                                        ? item.highlight
-                                            ? 'bg-indigo-600 text-white'
-                                            : 'bg-slate-900 text-white'
-                                        : item.highlight
-                                          ? 'bg-indigo-50 text-indigo-700'
-                                          : 'text-slate-600 hover:bg-slate-100'
-                                }`}
-                            >
-                                {item.label}
-                            </Link>
-                        );
-                    })}
-                </div>
-            </header>
-
-            <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-                <div className="mb-6">
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-                    {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
-                </div>
-
-                {typeof toast === 'string' && (
-                    <div
-                        role="status"
-                        className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+            {user && (
+                <div className="border-t border-slate-100 p-3">
+                    <Link
+                        href="/portal/perfil"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl p-2 transition hover:bg-slate-50"
                     >
-                        {toast}
-                    </div>
-                )}
+                        {user.avatar_url ? (
+                            <img
+                                src={user.avatar_url}
+                                alt={user.name}
+                                className="h-8 w-8 shrink-0 rounded-full border border-slate-200 object-cover"
+                            />
+                        ) : (
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                                {user.name?.[0]?.toUpperCase() ?? 'U'}
+                            </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-semibold text-slate-900">{user.name}</p>
+                            <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+                        </div>
+                    </Link>
+                </div>
+            )}
+        </div>
+    );
 
-                {typeof erro === 'string' && (
+    return (
+        <div className="flex min-h-screen bg-slate-50 text-slate-900">
+            {/* Sidebar Desktop */}
+            <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:sticky lg:top-0 lg:block lg:h-screen">
+                {sidebarContent}
+            </aside>
+
+            {/* Drawer Mobile */}
+            {mobileOpen && (
+                <div className="fixed inset-0 z-50 flex lg:hidden">
                     <div
-                        role="alert"
-                        className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
-                    >
-                        {erro}
-                    </div>
-                )}
+                        className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs"
+                        onClick={() => setMobileOpen(false)}
+                    />
+                    <aside className="relative z-10 w-64 max-w-[80vw] bg-white shadow-xl">
+                        {sidebarContent}
+                    </aside>
+                </div>
+            )}
 
-                {children}
-            </main>
+            {/* Coluna Principal */}
+            <div className="flex min-w-0 flex-1 flex-col">
+                <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+                    <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+                        <div className="flex min-w-0 items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setMobileOpen(true)}
+                                aria-label="Abrir menu"
+                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 lg:hidden"
+                            >
+                                <Icon d="M4 6h16M4 12h16M4 18h16" />
+                            </button>
+                            <span className="truncate text-sm font-semibold text-slate-800">{title}</span>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2 text-xs">
+                            {user?.role === 'admin' && (
+                                <Link
+                                    href="/admin"
+                                    className="whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white transition hover:bg-indigo-500"
+                                >
+                                    Painel Admin
+                                </Link>
+                            )}
+                            <Link
+                                href="/calculadora"
+                                className="hidden whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-100 sm:inline-flex"
+                            >
+                                Calculadora
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                className="whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                            >
+                                Sair
+                            </button>
+                        </div>
+                    </div>
+                </header>
+
+                <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
+                    <div className="mb-6">
+                        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
+                        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+                    </div>
+
+                    {typeof toast === 'string' && (
+                        <div
+                            role="status"
+                            className="mb-6 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+                        >
+                            <Icon d="M5 13l4 4L19 7" />
+                            <span>{toast}</span>
+                        </div>
+                    )}
+
+                    {typeof erro === 'string' && (
+                        <div
+                            role="alert"
+                            className="mb-6 flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+                        >
+                            <Icon d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            <span>{erro}</span>
+                        </div>
+                    )}
+
+                    {children}
+                </main>
+            </div>
         </div>
     );
 }
