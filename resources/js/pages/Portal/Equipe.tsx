@@ -30,6 +30,7 @@ export default function Equipe({ membros, whitelabel }: Props) {
         whitelabel_nome: whitelabel?.nome || '',
         whitelabel_cabecalho: whitelabel?.cabecalho || '',
         whitelabel_logo_url: whitelabel?.logo_url || '',
+        logo_file: null as File | null,
     });
 
     function handleAddMembro(e: FormEvent) {
@@ -41,7 +42,10 @@ export default function Equipe({ membros, whitelabel }: Props) {
 
     function handleSaveWL(e: FormEvent) {
         e.preventDefault();
-        wlForm.put('/portal/equipe/whitelabel');
+        wlForm.put('/portal/equipe/whitelabel', {
+            forceFormData: true,
+            onSuccess: () => wlForm.setData('logo_file', null),
+        });
     }
 
     return (
@@ -168,13 +172,36 @@ export default function Equipe({ membros, whitelabel }: Props) {
                             </div>
                             <div>
                                 <label className="block text-xs font-medium text-slate-700">
-                                    URL do Logo (HTTPS)
+                                    Logo do Escritório (Upload PNG, JPG, WEBP ou SVG — máx. 2 MB)
+                                </label>
+                                {wlForm.data.whitelabel_logo_url && (
+                                    <div className="mt-2 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2">
+                                        <img
+                                            src={wlForm.data.whitelabel_logo_url}
+                                            alt="Logo atual"
+                                            className="h-10 max-w-[140px] object-contain"
+                                        />
+                                        <span className="truncate text-[11px] text-slate-500">
+                                            {wlForm.data.whitelabel_logo_url}
+                                        </span>
+                                    </div>
+                                )}
+                                <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                    onChange={(e) =>
+                                        wlForm.setData('logo_file', e.target.files?.[0] ?? null)
+                                    }
+                                    className="mt-1.5 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+                                />
+                                <label className="mt-3 block text-[11px] font-medium text-slate-500">
+                                    Ou informe uma URL externa (opcional)
                                 </label>
                                 <input
-                                    type="url"
+                                    type="text"
                                     value={wlForm.data.whitelabel_logo_url}
                                     onChange={(e) => wlForm.setData('whitelabel_logo_url', e.target.value)}
-                                    placeholder="https://..."
+                                    placeholder="https://... ou /uploads/whitelabel/..."
                                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                                 />
                             </div>

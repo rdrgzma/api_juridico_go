@@ -2,8 +2,12 @@ package equipe
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
@@ -165,14 +169,63 @@ func SaveWhiteLabel(r *web.Request) *web.Response {
 		return fail
 	}
 
-	var input WhiteLabelInput
-	_ = r.BindInto(&input)
+	var nome, cabecalho, logoURL string
+	contentType := r.Request.Header.Get("Content-Type")
+	if strings.HasPrefix(contentType, "multipart/form-data") {
+		if err := r.Request.ParseMultipartForm(5 << 20); err != nil {
+			r.Session().Flash("error", "Arquivo muito grande (máximo 5 MB).")
+			return web.RedirectRoute("portal.equipe.index")
+		}
+		nome = r.Request.FormValue("whitelabel_nome")
+		cabecalho = r.Request.FormValue("whitelabel_cabecalho")
+		logoURL = r.Request.FormValue("whitelabel_logo_url")
+
+		if file, header, err := r.Request.FormFile("logo_file"); err == nil {
+			defer file.Close()
+			if header.Size > 2<<20 {
+				r.Session().Flash("error", "A logo deve ter no máximo 2 MB.")
+				return web.RedirectRoute("portal.equipe.index")
+			}
+			ext := strings.ToLower(filepath.Ext(header.Filename))
+			switch ext {
+			case ".png", ".jpg", ".jpeg", ".webp", ".svg":
+			default:
+				r.Session().Flash("error", "Formato inválido. Use PNG, JPG, WEBP ou SVG.")
+				return web.RedirectRoute("portal.equipe.index")
+			}
+			uploadDir := filepath.Join("public", "uploads", "whitelabel")
+			if err := os.MkdirAll(uploadDir, 0o755); err != nil {
+				return web.Fail(err)
+			}
+			filename := fmt.Sprintf("cliente_%d_%d%s", cliente.ID, time.Now().UnixNano(), ext)
+			dstPath := filepath.Join(uploadDir, filename)
+			dst, err := os.Create(dstPath)
+			if err != nil {
+				return web.Fail(err)
+			}
+			_, copyErr := io.Copy(dst, file)
+			closeErr := dst.Close()
+			if copyErr != nil {
+				return web.Fail(copyErr)
+			}
+			if closeErr != nil {
+				return web.Fail(closeErr)
+			}
+			logoURL = "/uploads/whitelabel/" + filename
+		}
+	} else {
+		var input WhiteLabelInput
+		_ = r.BindInto(&input)
+		nome = input.WhitelabelNome
+		cabecalho = input.WhitelabelCabecalho
+		logoURL = input.WhitelabelLogoURL
+	}
 
 	_, err := db.Exec(r, `
 		UPDATE clientes
 		SET whitelabel_nome = ?, whitelabel_cabecalho = ?, whitelabel_logo_url = ?
 		WHERE id = ?
-	`, strings.TrimSpace(input.WhitelabelNome), strings.TrimSpace(input.WhitelabelCabecalho), strings.TrimSpace(input.WhitelabelLogoURL), cliente.ID)
+	`, strings.TrimSpace(nome), strings.TrimSpace(cabecalho), strings.TrimSpace(logoURL), cliente.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
