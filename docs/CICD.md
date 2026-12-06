@@ -24,7 +24,8 @@ Este repositório utiliza **Semantic Versioning** (`VERSION` + tags Git `vX.Y.Z`
 | --- | --- | --- |
 | `VPS_HOST` | IP ou host do servidor | `216.22.27.78` |
 | `VPS_USER` | Usuário SSH (opcional, padrão `root`) | `root` |
-| `VPS_SSH_KEY` | Chave privada SSH autorizada em `/root/.ssh/authorized_keys` na VPS | Conteúdo completo da chave privada Ed25519 |
+| `VPS_PASSWORD` | Senha SSH do servidor (alternativa ao `VPS_SSH_KEY`) | `********` |
+| `VPS_SSH_KEY` | Chave privada SSH autorizada na VPS (opcional se `VPS_PASSWORD` estiver definido) | Conteúdo Ed25519 |
 | `VPS_PORT` | Porta SSH (opcional, padrão `22`) | `22` |
 
 ## Como lançar uma nova versão

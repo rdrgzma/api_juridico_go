@@ -44,7 +44,11 @@ jobs:
           cache: true
 
       - name: Go Vet e Testes
+        env:
+          DATABASE_URL: sqlite:storage/ci_test.sqlite
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
         run: |
+          mkdir -p storage
           go vet ./...
           go test -count=1 ./actions/... ./support/... ./juridico/... ./tests/feature/...
 
@@ -74,12 +78,13 @@ jobs:
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
         run: |
-          if [ -n "$VPS_HOST" ] && [ -n "$VPS_SSH_KEY" ]; then
+          if [ -n "$VPS_HOST" ] && { [ -n "$VPS_SSH_KEY" ] || [ -n "$VPS_PASSWORD" ]; }; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Deploy automático via GitHub Actions aguardando secrets VPS_HOST e VPS_SSH_KEY em Settings -> Secrets and variables -> Actions."
+            echo "::notice::Configure VPS_HOST e VPS_PASSWORD (ou VPS_SSH_KEY) em Settings -> Secrets and variables -> Actions para ativar o deploy automático."
           fi
 
       - name: Implantar na VPS via SSH com Healthcheck & Rollback Automático
@@ -89,13 +94,15 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER || 'root' }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          password: ${{ secrets.VPS_PASSWORD }}
           port: ${{ secrets.VPS_PORT || 22 }}
           command_timeout: 10m
           script: |
             set -euo pipefail
             TARGET_REF="${{ inputs.ref || github.ref_name }}"
             cd /var/www/api_juridico_go
-            git fetch --tags origin
+            git config --global --add safe.directory /var/www/api_juridico_go || true
+            git fetch --tags --force origin
             if git rev-parse --verify "origin/${TARGET_REF}" >/dev/null 2>&1; then
               git checkout -f "origin/${TARGET_REF}"
             else
