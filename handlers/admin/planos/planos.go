@@ -35,6 +35,7 @@ type planoRow struct {
 	IncluiCadastrosJuridicos     bool    `json:"inclui_cadastros_juridicos" db:"inclui_cadastros_juridicos"`
 	IncluiGED                    bool    `json:"inclui_ged" db:"inclui_ged"`
 	IncluiFaturamentoCliente     bool    `json:"inclui_faturamento_cliente" db:"inclui_faturamento_cliente"`
+	IncluiCalculadora            bool    `json:"inclui_calculadora" db:"inclui_calculadora"`
 	Ativo                        bool    `json:"ativo" db:"ativo"`
 	Ordem                        int64   `json:"ordem" db:"ordem"`
 	TotalClientes                int64   `json:"total_clientes" db:"total_clientes"`
@@ -59,6 +60,7 @@ type StorePlano struct {
 	IncluiCadastrosJuridicos     bool   `json:"inclui_cadastros_juridicos"`
 	IncluiGED                    bool   `json:"inclui_ged"`
 	IncluiFaturamentoCliente     bool   `json:"inclui_faturamento_cliente"`
+	IncluiCalculadora            bool   `json:"inclui_calculadora"`
 	Ordem                        int64  `json:"ordem"`
 	Ativo                        bool   `json:"ativo"`
 	AplicarAosClientes           bool   `json:"aplicar_aos_clientes"`
@@ -88,7 +90,7 @@ func Index(r *web.Request) *web.Response {
 		SELECT p.id, p.slug, p.nome, p.descricao, p.perfil_padrao,
 		       p.valor_mensal_centavos, p.limite_mensal, p.limite_por_minuto,
 		       p.inclui_relatorios, p.limite_relatorios_mes, p.periodicidade_relatorio_padrao,
-		       p.inclui_equipe_whitelabel, p.inclui_agenda, p.agenda_multiplos_colaboradores, p.inclui_cadastros_juridicos, p.inclui_ged, p.inclui_faturamento_cliente,
+		       p.inclui_equipe_whitelabel, p.inclui_agenda, p.agenda_multiplos_colaboradores, p.inclui_cadastros_juridicos, p.inclui_ged, p.inclui_faturamento_cliente, p.inclui_calculadora,
 		       p.ativo, p.ordem,
 		       (SELECT COUNT(*) FROM clientes c WHERE c.plano = p.slug) AS total_clientes,
 		       (SELECT COUNT(*) FROM clientes c WHERE c.plano = p.slug AND c.ativo = 1) AS clientes_ativos,
@@ -156,6 +158,7 @@ func Store(r *web.Request) *web.Response {
 		IncluiCadastrosJuridicos:     form.IncluiCadastrosJuridicos,
 		IncluiGED:                    form.IncluiGED,
 		IncluiFaturamentoCliente:     form.IncluiFaturamentoCliente,
+		IncluiCalculadora:            form.IncluiCalculadora,
 		Ativo:                        form.Ativo,
 		Ordem:                        form.Ordem,
 	}
@@ -215,6 +218,7 @@ func Update(r *web.Request) *web.Response {
 	plano.IncluiCadastrosJuridicos = form.IncluiCadastrosJuridicos
 	plano.IncluiGED = form.IncluiGED
 	plano.IncluiFaturamentoCliente = form.IncluiFaturamentoCliente
+	plano.IncluiCalculadora = form.IncluiCalculadora
 	if form.IncluiRelatorios {
 		plano.LimiteRelatoriosMes = max(int64(0), form.LimiteRelatoriosMes)
 	} else {
@@ -238,13 +242,13 @@ func Update(r *web.Request) *web.Response {
 			SET valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 			    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
 			    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
-			    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?,
+			    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?, calculadora_habilitada = ?,
 			    updated_at = ?
 			WHERE plano = ?
 		`, plano.ValorMensalCentavos, plano.LimiteMensal, plano.LimitePorMinuto,
 			plano.IncluiRelatorios, plano.LimiteRelatoriosMes, plano.PeriodicidadeRelatorioPadrao,
 			plano.IncluiEquipeWhitelabel, plano.IncluiAgenda, plano.AgendaMultiplosColaboradores,
-			plano.IncluiCadastrosJuridicos, plano.IncluiGED, plano.IncluiFaturamentoCliente,
+			plano.IncluiCadastrosJuridicos, plano.IncluiGED, plano.IncluiFaturamentoCliente, plano.IncluiCalculadora,
 			now, plano.Slug)
 		if err != nil {
 			return web.Fail(err)

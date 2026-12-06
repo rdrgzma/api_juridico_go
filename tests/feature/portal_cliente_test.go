@@ -158,7 +158,9 @@ func TestPortalCalculosUsosEDocumentacao(t *testing.T) {
 	clienteA, userA := createPortalUser(t, client, "calc-a@escritorio.com", "senha123", true)
 	clienteB, userB := createPortalUser(t, client, "calc-b@escritorio.com", "senha123", true)
 	clienteA.Perfil = models.PerfilAmbos
+	clienteA.CalculadoraHabilitada = true
 	clienteB.Perfil = models.PerfilAmbos
+	clienteB.CalculadoraHabilitada = true
 	_ = model.Save(client.Context(), &clienteA)
 	_ = model.Save(client.Context(), &clienteB)
 
@@ -233,14 +235,18 @@ func TestControleAcessoWebVsAPIEAdminLiberado(t *testing.T) {
 	client.ActingAs(&userAPI).Get("/portal/usos").AssertOK()
 	client.ActingAs(&userAPI).Get("/portal/documentacao").AssertOK()
 	client.ActingAs(&userAPI).Get("/portal/web").AssertStatus(http.StatusForbidden)
+	client.ActingAs(&userAPI).Get("/portal/calculadora").AssertStatus(http.StatusForbidden)
 	client.ActingAs(&userAPI).Get("/portal/calculos").AssertStatus(http.StatusForbidden)
 	client.ActingAs(&userAPI).Get("/portal/relatorios").AssertStatus(http.StatusForbidden)
 	client.ActingAs(&userAPI).Get("/portal/agenda").AssertStatus(http.StatusForbidden)
 
-	// Quando o Admin libera explicitamente Relatórios para o cliente API, a rota passa a funcionar
+	// Quando o Admin libera explicitamente Relatórios ou Calculadora para o cliente API, as rotas passam a funcionar
 	cliAPI.RelatoriosHabilitados = true
+	cliAPI.CalculadoraHabilitada = true
 	_ = model.Save(client.Context(), &cliAPI)
 	client.ActingAs(&userAPI).Get("/portal/relatorios").AssertOK().AssertInertia("Portal/Relatorios")
+	client.ActingAs(&userAPI).Get("/portal/calculadora").AssertOK().AssertInertia("Public/Calculadora")
+	client.ActingAs(&userAPI).Get("/portal/calculos").AssertOK().AssertInertia("Portal/Calculos")
 	// Área Web continua bloqueada pois o perfil é Somente API
 	client.ActingAs(&userAPI).Get("/portal/web").AssertStatus(http.StatusForbidden)
 }

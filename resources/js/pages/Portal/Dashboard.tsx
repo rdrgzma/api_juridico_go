@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import PortalLayout from '../../layouts/PortalLayout';
 
 interface Cliente {
@@ -37,9 +37,11 @@ interface Props {
 }
 
 export default function Dashboard({ cliente, stats, consumo14Dias }: Props) {
+    const page = usePage<{ portalCliente?: { permite_calculadora?: boolean } | null }>();
     const perfil = cliente.perfil || 'api';
     const permiteWeb = perfil === 'web' || perfil === 'ambos';
     const permiteAPI = perfil === 'api' || perfil === 'ambos';
+    const permiteCalculadora = page.props.portalCliente?.permite_calculadora ?? permiteWeb;
     const perfilLabel =
         perfil === 'web' ? 'Cliente Web' : perfil === 'ambos' ? 'Web + API' : 'Somente API';
 
@@ -140,7 +142,7 @@ export default function Dashboard({ cliente, stats, consumo14Dias }: Props) {
                         </div>
                     )}
 
-                    {permiteWeb ? (
+                    {permiteCalculadora ? (
                         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                             <p className="text-xs font-medium text-slate-500">Laudos Salvos</p>
                             <p className="mt-2 text-2xl font-bold text-slate-900">{stats.total_calculos}</p>

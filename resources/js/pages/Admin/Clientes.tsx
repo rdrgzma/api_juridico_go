@@ -26,6 +26,7 @@ interface PlanoOption {
     inclui_cadastros_juridicos: boolean;
     inclui_ged: boolean;
     inclui_faturamento_cliente: boolean;
+    inclui_calculadora: boolean;
     ativo: boolean;
 }
 
@@ -49,6 +50,7 @@ interface ClienteRow {
     cadastros_juridicos_habilitado: boolean;
     ged_habilitado: boolean;
     faturamento_cliente_habilitado: boolean;
+    calculadora_habilitada: boolean;
     ativo: boolean;
     observacoes: string | null;
     chaves_ativas: number;
@@ -124,6 +126,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         inclui_cadastros_juridicos: false,
         inclui_ged: false,
         inclui_faturamento_cliente: false,
+        inclui_calculadora: false,
     };
 
     const form = useForm({
@@ -145,6 +148,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         cadastros_juridicos_habilitado: Boolean(planoDefault.inclui_cadastros_juridicos),
         ged_habilitado: Boolean(planoDefault.inclui_ged),
         faturamento_cliente_habilitado: Boolean(planoDefault.inclui_faturamento_cliente),
+        calculadora_habilitada: Boolean(planoDefault.inclui_calculadora),
         ativo: true,
         observacoes: '',
         senha_portal: '',
@@ -173,6 +177,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             cadastros_juridicos_habilitado: Boolean(planoDefault.inclui_cadastros_juridicos),
             ged_habilitado: Boolean(planoDefault.inclui_ged),
             faturamento_cliente_habilitado: Boolean(planoDefault.inclui_faturamento_cliente),
+            calculadora_habilitada: Boolean(planoDefault.inclui_calculadora),
             ativo: true,
             observacoes: '',
             senha_portal: '',
@@ -203,6 +208,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             cadastros_juridicos_habilitado: Boolean(c.cadastros_juridicos_habilitado),
             ged_habilitado: Boolean(c.ged_habilitado),
             faturamento_cliente_habilitado: Boolean(c.faturamento_cliente_habilitado),
+            calculadora_habilitada: Boolean(c.calculadora_habilitada),
             ativo: c.ativo,
             observacoes: c.observacoes ?? '',
             senha_portal: '',
@@ -229,6 +235,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                 cadastros_juridicos_habilitado: Boolean(encontrado.inclui_cadastros_juridicos),
                 ged_habilitado: Boolean(encontrado.inclui_ged),
                 faturamento_cliente_habilitado: Boolean(encontrado.inclui_faturamento_cliente),
+                calculadora_habilitada: Boolean(encontrado.inclui_calculadora),
             });
             return;
         }
@@ -514,6 +521,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                         form.data.cadastros_juridicos_habilitado,
                         form.data.ged_habilitado,
                         form.data.faturamento_cliente_habilitado,
+                        form.data.calculadora_habilitada,
                     ].filter(Boolean).length;
 
                     return (
@@ -526,7 +534,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                 { id: 'dados', label: 'Dados Gerais' },
                                 { id: 'plano', label: 'Plano & Perfil' },
                                 { id: 'limites', label: 'Limites' },
-                                { id: 'recursos', label: 'Recursos', badge: `${recursosClienteCount}/6` },
+                                { id: 'recursos', label: 'Recursos', badge: `${recursosClienteCount}/7` },
                             ]}
                             activeTab={abaModal}
                             onTabChange={(id) => setAbaModal(id as AbaModalCliente)}
@@ -642,6 +650,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                         agenda_multiplos_colaboradores: false,
                                                         cadastros_juridicos_habilitado: false,
                                                         ged_habilitado: false,
+                                                        calculadora_habilitada: false,
                                                     }));
                                                 } else {
                                                     form.setData('perfil', novoPerfil);
@@ -916,6 +925,20 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                 className="rounded border-slate-300"
                                             />
                                             Habilitar Autoatendimento de Faturas (Cliente pode gerar e pagar sua fatura no portal)
+                                        </label>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.calculadora_habilitada}
+                                                onChange={(e) =>
+                                                    form.setData('calculadora_habilitada', e.target.checked)
+                                                }
+                                                className="rounded border-slate-300"
+                                            />
+                                            Habilitar Calculadora Judicial &amp; Histórico de Laudos no Painel
                                         </label>
                                     </div>
                                 </div>

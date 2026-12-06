@@ -25,6 +25,7 @@ interface PlanoRow {
     inclui_cadastros_juridicos: boolean;
     inclui_ged: boolean;
     inclui_faturamento_cliente: boolean;
+    inclui_calculadora: boolean;
     ativo: boolean;
     ordem: number;
     total_clientes: number;
@@ -73,6 +74,7 @@ export default function Planos({ planos }: Props) {
         inclui_cadastros_juridicos: true,
         inclui_ged: true,
         inclui_faturamento_cliente: true,
+        inclui_calculadora: true,
         ordem: planos.length + 1,
         ativo: true,
         aplicar_aos_clientes: false,
@@ -99,6 +101,7 @@ export default function Planos({ planos }: Props) {
             inclui_cadastros_juridicos: true,
             inclui_ged: true,
             inclui_faturamento_cliente: true,
+            inclui_calculadora: true,
             ordem: planos.length + 1,
             ativo: true,
             aplicar_aos_clientes: false,
@@ -127,6 +130,7 @@ export default function Planos({ planos }: Props) {
             inclui_cadastros_juridicos: Boolean(p.inclui_cadastros_juridicos),
             inclui_ged: Boolean(p.inclui_ged),
             inclui_faturamento_cliente: Boolean(p.inclui_faturamento_cliente),
+            inclui_calculadora: Boolean(p.inclui_calculadora),
             ordem: p.ordem,
             ativo: p.ativo,
             aplicar_aos_clientes: false,
@@ -342,6 +346,12 @@ export default function Planos({ planos }: Props) {
                                                     {p.inclui_faturamento_cliente ? 'Incluído' : 'Não incluído'}
                                                 </span>
                                             </p>
+                                            <p className="mt-0.5 text-[11px] font-medium text-slate-700">
+                                                Calculadora Judicial:{' '}
+                                                <span className={p.inclui_calculadora ? 'text-emerald-700' : 'text-slate-400'}>
+                                                    {p.inclui_calculadora ? 'Incluída' : 'Não incluída'}
+                                                </span>
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
@@ -384,13 +394,14 @@ export default function Planos({ planos }: Props) {
                         form.data.inclui_cadastros_juridicos,
                         form.data.inclui_ged,
                         form.data.inclui_faturamento_cliente,
+                        form.data.inclui_calculadora,
                     ].filter(Boolean).length;
 
                     const abas: { id: AbaModalPlano; label: string; badge?: string }[] = [
                         { id: 'cadastro', label: 'Cadastro' },
                         { id: 'valores', label: 'Valores' },
                         { id: 'limites', label: 'Limites' },
-                        { id: 'recursos', label: 'Recursos', badge: `${recursosAtivosCount}/6` },
+                        { id: 'recursos', label: 'Recursos', badge: `${recursosAtivosCount}/7` },
                     ];
 
                     return (
@@ -842,6 +853,23 @@ export default function Planos({ planos }: Props) {
                                                             className="rounded border-slate-300"
                                                         />
                                                         Permitir que o Cliente Gere e Pague Faturas no Portal (Asaas / Stripe)
+                                                    </label>
+                                                </div>
+
+                                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                                    <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={form.data.inclui_calculadora}
+                                                            onChange={(e) =>
+                                                                form.setData(
+                                                                    'inclui_calculadora',
+                                                                    e.target.checked,
+                                                                )
+                                                            }
+                                                            className="rounded border-slate-300"
+                                                        />
+                                                        Incluir Calculadora Judicial &amp; Histórico de Laudos no Painel
                                                     </label>
                                                 </div>
                                             </div>

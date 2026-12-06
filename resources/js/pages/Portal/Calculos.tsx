@@ -55,7 +55,7 @@ export default function Calculos({ calculos }: Props) {
             >
                 <div className="mb-4 flex justify-end">
                     <Link
-                        href="/calculadora"
+                        href="/portal/calculadora"
                         className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
                     >
                         + Nova Liquidação Judicial

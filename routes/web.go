@@ -78,6 +78,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Post("/chaves", portalchaves.Store).Name("portal.chaves.store")
 	portal.Delete("/chaves/{chave}", portalchaves.Destroy).Name("portal.chaves.destroy")
 	portal.Get("/usos", portalusos.Index).Name("portal.usos.index")
+	portal.Get("/calculadora", portalcalculos.Calculadora).Name("portal.calculadora.index")
 	portal.Get("/calculos", portalcalculos.Index).Name("portal.calculos.index")
 	portal.Post("/calculos/{calculo}/atualizar", portalcalculos.Refresh).Name("portal.calculos.refresh")
 	portal.Get("/relatorios", portalrelatorios.Index).Name("portal.relatorios.index")

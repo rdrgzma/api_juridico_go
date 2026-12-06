@@ -4,6 +4,7 @@ interface PageSharedProps {
     auth?: { user?: { role?: string } | null };
     portalCliente?: {
         permite_relatorios?: boolean;
+        permite_calculadora?: boolean;
     } | null;
     [key: string]: unknown;
 }
@@ -13,6 +14,7 @@ export default function WebAreaNav() {
     const path = page.url.split('?')[0];
     const isAdmin = page.props.auth?.user?.role === 'admin';
     const permiteRelatorios = page.props.portalCliente?.permite_relatorios ?? isAdmin;
+    const permiteCalculadora = page.props.portalCliente?.permite_calculadora ?? isAdmin;
 
     const tabs = [
         { href: '/portal/web', label: 'Visão Geral', exact: true },
@@ -22,7 +24,7 @@ export default function WebAreaNav() {
         { href: '/portal/web/financeiro', label: 'Financiamento & Índices' },
         { href: '/portal/web/webhooks', label: 'Webhooks Push' },
         ...(permiteRelatorios ? [{ href: '/portal/relatorios', label: 'Relatórios PDF' }] : []),
-        { href: '/calculadora', label: 'Calculadora Judicial ↗' },
+        ...(permiteCalculadora ? [{ href: '/portal/calculadora', label: 'Calculadora Judicial' }] : []),
     ];
 
     return (

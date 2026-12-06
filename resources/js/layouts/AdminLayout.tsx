@@ -319,7 +319,7 @@ export default function AdminLayout({ title, subtitle, children }: AdminLayoutPr
 
                         <div className="flex shrink-0 items-center gap-2 text-xs">
                             <Link
-                                href="/calculadora"
+                                href="/portal/calculadora"
                                 className="hidden whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 sm:inline-flex"
                             >
                                 Calculadora
