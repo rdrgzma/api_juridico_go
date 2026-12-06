@@ -1,23 +1,33 @@
 import { Link, usePage } from '@inertiajs/react';
 
-const WEB_TABS = [
-    { href: '/portal/web', label: 'Visão Geral', exact: true },
-    { href: '/portal/web/processos', label: 'Processos & CNJ' },
-    { href: '/portal/web/oab', label: 'OAB & DJEN' },
-    { href: '/portal/web/prazos', label: 'Prazos & Feriados' },
-    { href: '/portal/web/financeiro', label: 'Financiamento & Índices' },
-    { href: '/portal/web/webhooks', label: 'Webhooks Push' },
-    { href: '/portal/relatorios', label: 'Relatórios PDF' },
-    { href: '/calculadora', label: 'Calculadora Judicial ↗' },
-];
+interface PageSharedProps {
+    auth?: { user?: { role?: string } | null };
+    portalCliente?: {
+        permite_relatorios?: boolean;
+    } | null;
+    [key: string]: unknown;
+}
 
 export default function WebAreaNav() {
-    const page = usePage();
+    const page = usePage<PageSharedProps>();
     const path = page.url.split('?')[0];
+    const isAdmin = page.props.auth?.user?.role === 'admin';
+    const permiteRelatorios = page.props.portalCliente?.permite_relatorios ?? isAdmin;
+
+    const tabs = [
+        { href: '/portal/web', label: 'Visão Geral', exact: true },
+        { href: '/portal/web/processos', label: 'Processos & CNJ' },
+        { href: '/portal/web/oab', label: 'OAB & DJEN' },
+        { href: '/portal/web/prazos', label: 'Prazos & Feriados' },
+        { href: '/portal/web/financeiro', label: 'Financiamento & Índices' },
+        { href: '/portal/web/webhooks', label: 'Webhooks Push' },
+        ...(permiteRelatorios ? [{ href: '/portal/relatorios', label: 'Relatórios PDF' }] : []),
+        { href: '/calculadora', label: 'Calculadora Judicial ↗' },
+    ];
 
     return (
         <div className="mb-6 flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
-            {WEB_TABS.map((tab) => {
+            {tabs.map((tab) => {
                 const active = tab.exact
                     ? path === tab.href
                     : path === tab.href || path.startsWith(tab.href + '/');

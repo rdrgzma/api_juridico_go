@@ -630,9 +630,23 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                         </label>
                                         <select
                                             value={form.data.perfil}
-                                            onChange={(e) =>
-                                                form.setData('perfil', e.target.value as PerfilCliente)
-                                            }
+                                            onChange={(e) => {
+                                                const novoPerfil = e.target.value as PerfilCliente;
+                                                if (novoPerfil === 'api' && form.data.perfil !== 'api') {
+                                                    form.setData((prev) => ({
+                                                        ...prev,
+                                                        perfil: novoPerfil,
+                                                        relatorios_habilitados: false,
+                                                        equipe_whitelabel_habilitado: false,
+                                                        agenda_habilitada: false,
+                                                        agenda_multiplos_colaboradores: false,
+                                                        cadastros_juridicos_habilitado: false,
+                                                        ged_habilitado: false,
+                                                    }));
+                                                } else {
+                                                    form.setData('perfil', novoPerfil);
+                                                }
+                                            }}
                                             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                                         >
                                             <option value="api">Somente API (chaves e endpoints REST)</option>
@@ -794,6 +808,11 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
 
                             {abaModal === 'recursos' && (
                                 <div className="space-y-2.5">
+                                    {form.data.perfil === 'api' && (
+                                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                                            <strong>Perfil Somente API:</strong> por padrão apenas a parte de API fica visível. Marque abaixo somente os módulos extras que você deseja liberar manualmente para este cliente API.
+                                        </div>
+                                    )}
                                     <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5">
                                         <label className="flex items-center gap-2.5 text-xs font-semibold text-indigo-950">
                                             <input

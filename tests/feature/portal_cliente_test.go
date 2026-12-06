@@ -156,7 +156,11 @@ func TestPortalCalculosUsosEDocumentacao(t *testing.T) {
 	client := tests.New(t)
 
 	clienteA, userA := createPortalUser(t, client, "calc-a@escritorio.com", "senha123", true)
-	_, userB := createPortalUser(t, client, "calc-b@escritorio.com", "senha123", true)
+	clienteB, userB := createPortalUser(t, client, "calc-b@escritorio.com", "senha123", true)
+	clienteA.Perfil = models.PerfilAmbos
+	clienteB.Perfil = models.PerfilAmbos
+	_ = model.Save(client.Context(), &clienteA)
+	_ = model.Save(client.Context(), &clienteB)
 
 	// Cliente A autenticado emite um laudo na calculadora -> vincula automaticamente cliente_id
 	client.ActingAs(&userA).PostJSON("/calculadora/emitir-laudo", map[string]any{
@@ -214,4 +218,29 @@ func TestPortalCalculosUsosEDocumentacao(t *testing.T) {
 	client.ActingAs(&userA).Get("/portal/usos").AssertOK().AssertInertia("Portal/Usos")
 	client.ActingAs(&userA).Get("/portal/usos?somente_cobrados=1").AssertOK().AssertInertia("Portal/Usos")
 	client.ActingAs(&userA).Get("/portal/documentacao").AssertOK().AssertInertia("Portal/Documentacao")
+}
+
+func TestControleAcessoWebVsAPIEAdminLiberado(t *testing.T) {
+	client := tests.New(t)
+
+	cliAPI, userAPI := createPortalUser(t, client, "somente-api@escritorio.com", "senha123", true)
+	cliAPI.Perfil = models.PerfilAPI
+	cliAPI.RelatoriosHabilitados = false
+	_ = model.Save(client.Context(), &cliAPI)
+
+	// Cliente Somente API acessa área API normalmente, mas recebe 403 na Área Web e módulos extras não liberados
+	client.ActingAs(&userAPI).Get("/portal/chaves").AssertOK()
+	client.ActingAs(&userAPI).Get("/portal/usos").AssertOK()
+	client.ActingAs(&userAPI).Get("/portal/documentacao").AssertOK()
+	client.ActingAs(&userAPI).Get("/portal/web").AssertStatus(http.StatusForbidden)
+	client.ActingAs(&userAPI).Get("/portal/calculos").AssertStatus(http.StatusForbidden)
+	client.ActingAs(&userAPI).Get("/portal/relatorios").AssertStatus(http.StatusForbidden)
+	client.ActingAs(&userAPI).Get("/portal/agenda").AssertStatus(http.StatusForbidden)
+
+	// Quando o Admin libera explicitamente Relatórios para o cliente API, a rota passa a funcionar
+	cliAPI.RelatoriosHabilitados = true
+	_ = model.Save(client.Context(), &cliAPI)
+	client.ActingAs(&userAPI).Get("/portal/relatorios").AssertOK().AssertInertia("Portal/Relatorios")
+	// Área Web continua bloqueada pois o perfil é Somente API
+	client.ActingAs(&userAPI).Get("/portal/web").AssertStatus(http.StatusForbidden)
 }

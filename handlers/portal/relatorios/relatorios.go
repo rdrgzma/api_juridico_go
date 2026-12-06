@@ -32,8 +32,23 @@ type configPortalInput struct {
 	ProcessosTexto     string `json:"processos_texto"`
 }
 
-func Index(r *web.Request) *web.Response {
+func resolveRelatoriosAccess(r *web.Request) (models.Cliente, *web.Response) {
 	cliente, fail := portalctx.ResolveCliente(r)
+	if fail != nil {
+		return models.Cliente{}, fail
+	}
+	user := models.CurrentUser(r)
+	if user != nil && user.IsAdmin() {
+		return cliente, nil
+	}
+	if !cliente.RelatoriosHabilitados {
+		return models.Cliente{}, web.Abort(http.StatusForbidden)
+	}
+	return cliente, nil
+}
+
+func Index(r *web.Request) *web.Response {
+	cliente, fail := resolveRelatoriosAccess(r)
 	if fail != nil {
 		return fail
 	}
@@ -73,7 +88,7 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveRelatoriosAccess(r)
 	if fail != nil {
 		return fail
 	}
@@ -133,7 +148,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func UpdateConfig(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveRelatoriosAccess(r)
 	if fail != nil {
 		return fail
 	}
@@ -169,7 +184,7 @@ func UpdateConfig(r *web.Request) *web.Response {
 }
 
 func ShowJSON(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveRelatoriosAccess(r)
 	if fail != nil {
 		return fail
 	}
@@ -221,7 +236,7 @@ func ShowJSON(r *web.Request) *web.Response {
 }
 
 func ExportPDF(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveRelatoriosAccess(r)
 	if fail != nil {
 		return fail
 	}
@@ -273,7 +288,7 @@ func ExportPDF(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveRelatoriosAccess(r)
 	if fail != nil {
 		return fail
 	}

@@ -17,11 +17,13 @@ interface PortalClienteMeta {
     perfil: 'api' | 'web' | 'ambos';
     permite_api: boolean;
     permite_web: boolean;
+    permite_relatorios?: boolean;
     permite_equipe_whitelabel?: boolean;
     permite_agenda?: boolean;
     agenda_multi_colaboradores?: boolean;
     permite_cadastros_juridicos?: boolean;
     permite_ged?: boolean;
+    permite_faturamento_cliente?: boolean;
 }
 
 interface SharedProps {
@@ -48,16 +50,18 @@ interface NavItem {
     label: string;
     icon: ReactNode;
     highlight?: boolean;
+    exact?: boolean;
 }
 
 interface NavGroup {
+    id: string;
     title: string;
     items: NavItem[];
 }
 
 const PERFIL_BADGE: Record<string, { label: string; className: string }> = {
     web: { label: 'Cliente Web', className: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200' },
-    api: { label: 'Perfil API', className: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200' },
+    api: { label: 'Somente API', className: 'bg-slate-100 text-slate-700 ring-1 ring-slate-200' },
     ambos: { label: 'Web + API', className: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' },
 };
 
@@ -86,11 +90,19 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
     const currentPath = page.url.split('?')[0];
     const [mobileOpen, setMobileOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
+    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
     useEffect(() => {
         try {
             if (localStorage.getItem('rj_portal_sidebar_collapsed') === '1') {
                 setCollapsed(true);
+            }
+            const rawGroups = localStorage.getItem('rj_portal_open_groups');
+            if (rawGroups) {
+                const parsed = JSON.parse(rawGroups);
+                if (parsed && typeof parsed === 'object') {
+                    setOpenGroups(parsed);
+                }
             }
         } catch {
             // ignore storage errors
@@ -109,31 +121,96 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
         });
     }
 
-    const permiteWeb = portalCliente?.permite_web ?? user?.role === 'admin';
+    function toggleGroup(groupId: string) {
+        setOpenGroups((prev) => {
+            const current = prev[groupId] ?? true;
+            const next = { ...prev, [groupId]: !current };
+            try {
+                localStorage.setItem('rj_portal_open_groups', JSON.stringify(next));
+            } catch {
+                // ignore
+            }
+            return next;
+        });
+    }
+
+    const isAdminUser = user?.role === 'admin';
+    const permiteWeb = portalCliente?.permite_web ?? isAdminUser;
     const permiteAPI = portalCliente?.permite_api ?? true;
-    const permiteEquipe = portalCliente?.permite_equipe_whitelabel ?? user?.role === 'admin';
-    const permiteAgenda = portalCliente?.permite_agenda ?? user?.role === 'admin';
-    const permiteCadastros = portalCliente?.permite_cadastros_juridicos ?? user?.role === 'admin';
-    const permiteGED = portalCliente?.permite_ged ?? user?.role === 'admin';
+    const permiteRelatorios = portalCliente?.permite_relatorios ?? isAdminUser;
+    const permiteEquipe = portalCliente?.permite_equipe_whitelabel ?? isAdminUser;
+    const permiteAgenda = portalCliente?.permite_agenda ?? isAdminUser;
+    const permiteCadastros = portalCliente?.permite_cadastros_juridicos ?? isAdminUser;
+    const permiteGED = portalCliente?.permite_ged ?? isAdminUser;
     const perfilInfo = PERFIL_BADGE[portalCliente?.perfil ?? 'api'] ?? PERFIL_BADGE.api;
+
+    const operacaoItems: NavItem[] = [
+        ...(permiteWeb
+            ? [
+                  {
+                      href: '/calculadora',
+                      label: 'Calculadora Judicial',
+                      icon: <Icon d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />,
+                  },
+                  {
+                      href: '/portal/calculos',
+                      label: 'Meus Cálculos',
+                      icon: <Icon d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />,
+                  },
+              ]
+            : []),
+        ...(permiteRelatorios
+            ? [
+                  {
+                      href: '/portal/relatorios',
+                      label: 'Relatórios',
+                      icon: <Icon d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />,
+                  },
+              ]
+            : []),
+        ...(permiteAgenda
+            ? [
+                  {
+                      href: '/portal/agenda',
+                      label: 'Agenda',
+                      icon: <Icon d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />,
+                  },
+              ]
+            : []),
+        ...(permiteCadastros
+            ? [
+                  {
+                      href: '/portal/clientes-adv',
+                      label: 'Meus Clientes',
+                      icon: <Icon d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />,
+                  },
+                  {
+                      href: '/portal/processos',
+                      label: 'Carteira de Processos',
+                      icon: <Icon d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />,
+                  },
+              ]
+            : []),
+        ...(permiteGED
+            ? [
+                  {
+                      href: '/portal/ged',
+                      label: 'GED / Documentos',
+                      icon: <Icon d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />,
+                  },
+              ]
+            : []),
+    ];
 
     const navGroups: NavGroup[] = [
         {
+            id: 'plataforma',
             title: 'Plataforma',
             items: [
-                ...(permiteWeb
-                    ? [
-                          {
-                              href: '/portal/web',
-                              label: 'Área Web',
-                              highlight: true,
-                              icon: <Icon d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0h4" />,
-                          },
-                      ]
-                    : []),
                 {
                     href: '/portal',
                     label: 'Meu Plano & Cota',
+                    exact: true,
                     icon: <Icon d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />,
                 },
                 {
@@ -143,61 +220,61 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                 },
             ],
         },
-        {
-            title: 'Operação Jurídica',
-            items: [
-                {
-                    href: '/calculadora',
-                    label: 'Calculadora Judicial',
-                    icon: <Icon d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />,
-                },
-                {
-                    href: '/portal/calculos',
-                    label: 'Meus Cálculos',
-                    icon: <Icon d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />,
-                },
-                {
-                    href: '/portal/relatorios',
-                    label: 'Relatórios',
-                    icon: <Icon d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />,
-                },
-                ...(permiteAgenda
-                    ? [
+        ...(permiteWeb
+            ? [
+                  {
+                      id: 'web',
+                      title: 'Área Web',
+                      items: [
                           {
-                              href: '/portal/agenda',
-                              label: 'Agenda',
-                              icon: <Icon d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />,
-                          },
-                      ]
-                    : []),
-                ...(permiteCadastros
-                    ? [
-                          {
-                              href: '/portal/clientes-adv',
-                              label: 'Meus Clientes',
-                              icon: <Icon d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />,
+                              href: '/portal/web',
+                              label: 'Visão Geral Web',
+                              highlight: true,
+                              exact: true,
+                              icon: <Icon d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0h4" />,
                           },
                           {
-                              href: '/portal/processos',
-                              label: 'Carteira de Processos',
-                              icon: <Icon d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />,
+                              href: '/portal/web/processos',
+                              label: 'Processos & CNJ',
+                              icon: <Icon d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />,
                           },
-                      ]
-                    : []),
-                ...(permiteGED
-                    ? [
                           {
-                              href: '/portal/ged',
-                              label: 'GED / Documentos',
-                              icon: <Icon d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />,
+                              href: '/portal/web/oab',
+                              label: 'OAB & DJEN',
+                              icon: <Icon d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />,
                           },
-                      ]
-                    : []),
-            ],
-        },
+                          {
+                              href: '/portal/web/prazos',
+                              label: 'Prazos & Feriados',
+                              icon: <Icon d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />,
+                          },
+                          {
+                              href: '/portal/web/financeiro',
+                              label: 'Financiamento & Índices',
+                              icon: <Icon d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />,
+                          },
+                          {
+                              href: '/portal/web/webhooks',
+                              label: 'Webhooks Push',
+                              icon: <Icon d="M13 10V3L4 14h7v7l9-11h-7z" />,
+                          },
+                      ],
+                  },
+              ]
+            : []),
+        ...(operacaoItems.length > 0
+            ? [
+                  {
+                      id: 'operacao',
+                      title: 'Operação Jurídica',
+                      items: operacaoItems,
+                  },
+              ]
+            : []),
         ...(permiteAPI
             ? [
                   {
+                      id: 'api',
                       title: 'API & Desenvolvedor',
                       items: [
                           {
@@ -208,7 +285,7 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                           {
                               href: '/portal/usos',
                               label: 'Histórico de Uso',
-                              icon: <Icon d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />,
+                              icon: <Icon d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />,
                           },
                           {
                               href: '/portal/documentacao',
@@ -220,7 +297,8 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
               ]
             : []),
         {
-            title: 'Escritório & Conta',
+            id: 'conta',
+            title: permiteEquipe ? 'Escritório & Conta' : 'Minha Conta',
             items: [
                 ...(permiteEquipe
                     ? [
@@ -240,11 +318,14 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
         },
     ];
 
-    function isActive(href: string) {
-        if (href === '/portal') {
-            return currentPath === '/portal' || currentPath === '/portal/meu-plano';
+    function isActive(item: NavItem) {
+        if (item.exact) {
+            if (item.href === '/portal') {
+                return currentPath === '/portal' || currentPath === '/portal/meu-plano';
+            }
+            return currentPath === item.href;
         }
-        return currentPath === href || currentPath.startsWith(href + '/');
+        return currentPath === item.href || currentPath.startsWith(item.href + '/');
     }
 
     function handleLogout() {
@@ -277,7 +358,9 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                     </Link>
                     {!isCollapsed && (
                         <div className="mt-3 flex items-center justify-between gap-2">
-                            <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${perfilInfo.className}`}>
+                            <span
+                                className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${perfilInfo.className}`}
+                            >
                                 {perfilInfo.label}
                             </span>
                             {portalCliente?.plano && (
@@ -289,45 +372,76 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                     )}
                 </div>
 
-                <nav className={`flex-1 space-y-5 overflow-y-auto py-4 ${isCollapsed ? 'px-2' : 'px-3'}`}>
-                    {navGroups.map((group) => (
-                        <div key={group.title}>
-                            {!isCollapsed ? (
-                                <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                    {group.title}
-                                </p>
-                            ) : (
-                                <div className="mx-2 mb-2 border-t border-slate-100" />
-                            )}
-                            <div className="space-y-0.5">
-                                {group.items.map((item) => {
-                                    const active = isActive(item.href);
-                                    return (
-                                        <Link
-                                            key={item.href}
-                                            href={item.href}
-                                            title={item.label}
-                                            onClick={() => setMobileOpen(false)}
-                                            className={`flex items-center whitespace-nowrap rounded-xl py-2 text-xs font-medium transition ${
-                                                isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
-                                            } ${
-                                                active
-                                                    ? item.highlight
-                                                        ? 'bg-indigo-600 text-white shadow-xs'
-                                                        : 'bg-slate-900 text-white shadow-xs'
-                                                    : item.highlight
-                                                      ? 'bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100'
-                                                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                <nav className={`flex-1 space-y-3 overflow-y-auto py-4 ${isCollapsed ? 'px-2' : 'px-3'}`}>
+                    {navGroups.map((group) => {
+                        const groupHasActive = group.items.some((it) => isActive(it));
+                        const isOpen = isCollapsed || (openGroups[group.id] ?? true);
+
+                        return (
+                            <div key={group.id}>
+                                {!isCollapsed ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleGroup(group.id)}
+                                        aria-expanded={isOpen}
+                                        className="mb-1 flex w-full items-center justify-between rounded-lg px-2.5 py-1 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-400 transition hover:bg-slate-50 hover:text-slate-700"
+                                    >
+                                        <span className="flex items-center gap-1.5">
+                                            <span>{group.title}</span>
+                                            {!isOpen && groupHasActive && (
+                                                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                                            )}
+                                        </span>
+                                        <svg
+                                            viewBox="0 0 20 20"
+                                            fill="currentColor"
+                                            className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                                                isOpen ? 'rotate-0' : '-rotate-90'
                                             }`}
                                         >
-                                            {item.icon}
-                                            {!isCollapsed && <span>{item.label}</span>}
-                                        </Link>
-                                    );
-                                })}
+                                            <path
+                                                fillRule="evenodd"
+                                                d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                                                clipRule="evenodd"
+                                            />
+                                        </svg>
+                                    </button>
+                                ) : (
+                                    <div className="mx-2 mb-2 border-t border-slate-100" />
+                                )}
+
+                                {isOpen && (
+                                    <div className="space-y-0.5">
+                                        {group.items.map((item) => {
+                                            const active = isActive(item);
+                                            return (
+                                                <Link
+                                                    key={item.href}
+                                                    href={item.href}
+                                                    title={item.label}
+                                                    onClick={() => setMobileOpen(false)}
+                                                    className={`flex items-center whitespace-nowrap rounded-xl py-2 text-xs font-medium transition ${
+                                                        isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
+                                                    } ${
+                                                        active
+                                                            ? item.highlight
+                                                                ? 'bg-indigo-600 text-white shadow-xs'
+                                                                : 'bg-slate-900 text-white shadow-xs'
+                                                            : item.highlight
+                                                              ? 'bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100'
+                                                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                                    }`}
+                                                >
+                                                    {item.icon}
+                                                    {!isCollapsed && <span>{item.label}</span>}
+                                                </Link>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </nav>
 
                 {user && (
@@ -422,12 +536,14 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                                     Painel Admin
                                 </Link>
                             )}
-                            <Link
-                                href="/calculadora"
-                                className="hidden whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-100 sm:inline-flex"
-                            >
-                                Calculadora
-                            </Link>
+                            {permiteWeb && (
+                                <Link
+                                    href="/calculadora"
+                                    className="hidden whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-100 sm:inline-flex"
+                                >
+                                    Calculadora
+                                </Link>
+                            )}
                             <button
                                 type="button"
                                 onClick={handleLogout}

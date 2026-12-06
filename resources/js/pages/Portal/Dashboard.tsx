@@ -140,16 +140,29 @@ export default function Dashboard({ cliente, stats, consumo14Dias }: Props) {
                         </div>
                     )}
 
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                        <p className="text-xs font-medium text-slate-500">Laudos Salvos</p>
-                        <p className="mt-2 text-2xl font-bold text-slate-900">{stats.total_calculos}</p>
-                        <Link
-                            href="/portal/calculos"
-                            className="mt-3 inline-block text-xs font-medium text-indigo-600 hover:underline"
-                        >
-                            Ver histórico de cálculos →
-                        </Link>
-                    </div>
+                    {permiteWeb ? (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                            <p className="text-xs font-medium text-slate-500">Laudos Salvos</p>
+                            <p className="mt-2 text-2xl font-bold text-slate-900">{stats.total_calculos}</p>
+                            <Link
+                                href="/portal/calculos"
+                                className="mt-3 inline-block text-xs font-medium text-indigo-600 hover:underline"
+                            >
+                                Ver histórico de cálculos →
+                            </Link>
+                        </div>
+                    ) : (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                            <p className="text-xs font-medium text-slate-500">Documentação &amp; Logs</p>
+                            <p className="mt-2 text-lg font-bold text-slate-900">API REST v1</p>
+                            <Link
+                                href="/portal/documentacao"
+                                className="mt-3 inline-block text-xs font-medium text-indigo-600 hover:underline"
+                            >
+                                Abrir documentação API →
+                            </Link>
+                        </div>
+                    )}
                 </div>
 
                 {/* Gráfico 14 dias */}

@@ -42,20 +42,38 @@ function Icon({ d }: { d: string }) {
     );
 }
 
-const NAV_ITEMS = [
-    { href: '/admin', label: 'Visão Geral', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0h4' },
-    { href: '/admin/clientes', label: 'Clientes', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
-    { href: '/admin/planos', label: 'Planos', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
-    { href: '/admin/financeiro', label: 'Financeiro', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
-    { href: '/admin/integracoes', label: 'Meios de Pagamento', icon: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1' },
-    { href: '/admin/chaves', label: 'Chaves API', icon: 'M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z' },
-    { href: '/admin/leads', label: 'CRM & Laudos', icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
-    { href: '/admin/usos', label: 'Usos Globais', icon: 'M13 10V3L4 14h7v7l9-11h-7z' },
-    { href: '/admin/proxy', label: 'Config. de Proxy', icon: 'M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9' },
-    { href: '/admin/configuracoes', label: 'Data e Hora', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
-    { href: '/admin/eventos', label: 'Auditoria', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
-    { href: '/admin/admins', label: 'Colaboradores', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },
-    { href: '/admin/ged', label: 'GED Interno', icon: 'M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z' },
+const NAV_GROUPS = [
+    {
+        id: 'gestao',
+        title: 'Gestão & CRM',
+        items: [
+            { href: '/admin', label: 'Visão Geral', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0h4' },
+            { href: '/admin/clientes', label: 'Clientes', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
+            { href: '/admin/leads', label: 'CRM & Laudos', icon: 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
+            { href: '/admin/ged', label: 'GED Interno', icon: 'M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z' },
+        ],
+    },
+    {
+        id: 'financeiro',
+        title: 'Planos & Financeiro',
+        items: [
+            { href: '/admin/planos', label: 'Planos', icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z' },
+            { href: '/admin/financeiro', label: 'Financeiro', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
+            { href: '/admin/integracoes', label: 'Meios de Pagamento', icon: 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1' },
+        ],
+    },
+    {
+        id: 'infraestrutura',
+        title: 'API, Sistema & Segurança',
+        items: [
+            { href: '/admin/chaves', label: 'Chaves API', icon: 'M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z' },
+            { href: '/admin/usos', label: 'Usos Globais', icon: 'M13 10V3L4 14h7v7l9-11h-7z' },
+            { href: '/admin/proxy', label: 'Config. de Proxy', icon: 'M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9' },
+            { href: '/admin/configuracoes', label: 'Data e Hora', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
+            { href: '/admin/eventos', label: 'Auditoria', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
+            { href: '/admin/admins', label: 'Colaboradores', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },
+        ],
+    },
 ];
 
 export default function AdminLayout({ title, subtitle, children }: AdminLayoutProps) {
@@ -70,16 +88,37 @@ export default function AdminLayout({ title, subtitle, children }: AdminLayoutPr
     const [tokenCopiado, setTokenCopiado] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
+    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
     useEffect(() => {
         try {
             if (localStorage.getItem('rj_admin_sidebar_collapsed') === '1') {
                 setCollapsed(true);
             }
+            const rawGroups = localStorage.getItem('rj_admin_open_groups');
+            if (rawGroups) {
+                const parsed = JSON.parse(rawGroups);
+                if (parsed && typeof parsed === 'object') {
+                    setOpenGroups(parsed);
+                }
+            }
         } catch {
             // ignore
         }
     }, []);
+
+    function toggleGroup(groupId: string) {
+        setOpenGroups((prev) => {
+            const current = prev[groupId] ?? true;
+            const next = { ...prev, [groupId]: !current };
+            try {
+                localStorage.setItem('rj_admin_open_groups', JSON.stringify(next));
+            } catch {
+                // ignore
+            }
+            return next;
+        });
+    }
 
     function toggleCollapse() {
         setCollapsed((prev) => {
@@ -131,31 +170,81 @@ export default function AdminLayout({ title, subtitle, children }: AdminLayoutPr
                     </Link>
                 </div>
 
-                <nav className={`flex-1 space-y-1 overflow-y-auto py-4 ${isCollapsed ? 'px-2' : 'px-3'}`}>
-                    {NAV_ITEMS.map((item) => {
-                        const active =
+                <nav className={`flex-1 space-y-3 overflow-y-auto py-4 ${isCollapsed ? 'px-2' : 'px-3'}`}>
+                    {NAV_GROUPS.map((group) => {
+                        const groupHasActive = group.items.some((item) =>
                             item.href === '/admin'
                                 ? currentPath === '/admin'
                                 : currentPath.startsWith(item.href) ||
                                   (item.href === '/admin/leads' &&
-                                      currentPath.startsWith('/admin/calculos-salvos'));
+                                      currentPath.startsWith('/admin/calculos-salvos')),
+                        );
+                        const isOpen = isCollapsed || (openGroups[group.id] ?? true);
+
                         return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                title={item.label}
-                                onClick={() => setMobileOpen(false)}
-                                className={`flex items-center whitespace-nowrap rounded-xl py-2 text-xs font-medium transition ${
-                                    isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                                } ${
-                                    active
-                                        ? 'bg-white text-slate-950 shadow-xs'
-                                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                                }`}
-                            >
-                                <Icon d={item.icon} />
-                                {!isCollapsed && <span>{item.label}</span>}
-                            </Link>
+                            <div key={group.id}>
+                                {!isCollapsed ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleGroup(group.id)}
+                                        aria-expanded={isOpen}
+                                        className="mb-1 flex w-full items-center justify-between rounded-lg px-2.5 py-1 text-left text-[10px] font-semibold uppercase tracking-wider text-slate-400 transition hover:bg-white/5 hover:text-white"
+                                    >
+                                        <span className="flex items-center gap-1.5">
+                                            <span>{group.title}</span>
+                                            {!isOpen && groupHasActive && (
+                                                <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+                                            )}
+                                        </span>
+                                        <svg
+                                            viewBox="0 0 20 20"
+                                            fill="currentColor"
+                                            className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                                                isOpen ? 'rotate-0' : '-rotate-90'
+                                            }`}
+                                        >
+                                            <path
+                                                fillRule="evenodd"
+                                                d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                                                clipRule="evenodd"
+                                            />
+                                        </svg>
+                                    </button>
+                                ) : (
+                                    <div className="mx-2 mb-2 border-t border-white/10" />
+                                )}
+
+                                {isOpen && (
+                                    <div className="space-y-0.5">
+                                        {group.items.map((item) => {
+                                            const active =
+                                                item.href === '/admin'
+                                                    ? currentPath === '/admin'
+                                                    : currentPath.startsWith(item.href) ||
+                                                      (item.href === '/admin/leads' &&
+                                                          currentPath.startsWith('/admin/calculos-salvos'));
+                                            return (
+                                                <Link
+                                                    key={item.href}
+                                                    href={item.href}
+                                                    title={item.label}
+                                                    onClick={() => setMobileOpen(false)}
+                                                    className={`flex items-center whitespace-nowrap rounded-xl py-2 text-xs font-medium transition ${
+                                                        isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+                                                    } ${
+                                                        active
+                                                            ? 'bg-white text-slate-950 shadow-xs'
+                                                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <Icon d={item.icon} />
+                                                    {!isCollapsed && <span>{item.label}</span>}
+                                                </Link>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
                         );
                     })}
                 </nav>

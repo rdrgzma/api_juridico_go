@@ -15,7 +15,7 @@ import (
 )
 
 func Index(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := portalctx.ResolveClienteWeb(r)
 	if fail != nil {
 		return fail
 	}
@@ -36,7 +36,7 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Refresh(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := portalctx.ResolveClienteWeb(r)
 	if fail != nil {
 		return fail
 	}
