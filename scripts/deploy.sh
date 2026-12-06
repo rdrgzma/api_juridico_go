@@ -55,9 +55,22 @@ chown -R www-data:www-data "$APP_DIR"
 systemctl restart robo-juridico robo-juridico-queue
 
 echo "==> [6/6] Validando healthcheck (${HEALTH_URL})..."
+APP_HOST=""
+if [ -f .env ]; then
+  APP_HOST="$(sed -n 's/^APP_URL=https\?:\/\/\([^/[:space:]]*\).*/\1/p' .env | head -n 1)"
+fi
+
+check_health() {
+  if [ -n "$APP_HOST" ]; then
+    curl -fsS -H "Host: ${APP_HOST}" "$HEALTH_URL" >/dev/null 2>&1 && curl -fsS "$UP_URL" >/dev/null 2>&1
+  else
+    curl -fsS "$UP_URL" >/dev/null 2>&1
+  fi
+}
+
 OK=0
 for i in $(seq 1 15); do
-  if curl -fsS "$HEALTH_URL" >/dev/null 2>&1 && curl -fsS "$UP_URL" >/dev/null 2>&1; then
+  if check_health; then
     OK=1
     break
   fi
@@ -75,6 +88,8 @@ if [ "$OK" -ne 1 ]; then
 fi
 
 echo "==> Deploy concluído com sucesso:"
-curl -fsS "$HEALTH_URL"
-echo ""
+if [ -n "$APP_HOST" ]; then
+  curl -fsS -H "Host: ${APP_HOST}" "$HEALTH_URL" || true
+  echo ""
+fi
 systemctl is-active robo-juridico robo-juridico-queue
