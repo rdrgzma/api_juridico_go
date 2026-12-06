@@ -1,8 +1,28 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import WebAreaNav from '../../../components/WebAreaNav';
 import PortalLayout from '../../../layouts/PortalLayout';
 import { csrfHeaders } from '../../../lib/csrf';
+
+function Spinner({ className = 'h-3.5 w-3.5' }: { className?: string }) {
+    return (
+        <svg className={`animate-spin ${className}`} viewBox="0 0 24 24" fill="none">
+            <circle
+                className="opacity-25"
+                cx="12"
+                cy="12"
+                r="10"
+                stroke="currentColor"
+                strokeWidth="4"
+            />
+            <path
+                className="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+            />
+        </svg>
+    );
+}
 
 interface Cota {
     usado_mes: number;
@@ -165,6 +185,20 @@ export default function Processos({ cota: cotaInicial }: Props) {
         avisos?: string[];
         processo: ProcessoDetalhado;
     } | null>(null);
+    const [elapsedMs, setElapsedMs] = useState(0);
+
+    useEffect(() => {
+        if (!loading) {
+            setElapsedMs(0);
+            return;
+        }
+        const started = Date.now();
+        setElapsedMs(0);
+        const timer = window.setInterval(() => {
+            setElapsedMs(Date.now() - started);
+        }, 100);
+        return () => window.clearInterval(timer);
+    }, [loading]);
 
     function syncCota(res: Response) {
         const lim = Number(res.headers.get('X-Cota-Limite'));
@@ -306,28 +340,101 @@ export default function Processos({ cota: cotaInicial }: Props) {
                         <button
                             type="submit"
                             disabled={loading !== null || !numero.trim()}
-                            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                         >
-                            {loading === 'consultar' ? 'Consultando...' : 'Consultar Processo (-1 cota)'}
+                            {loading === 'consultar' && <Spinner />}
+                            <span>
+                                {loading === 'consultar'
+                                    ? `Consultando... (${(elapsedMs / 1000).toFixed(1)}s)`
+                                    : 'Consultar Processo (-1 cota)'}
+                            </span>
                         </button>
                         <button
                             type="button"
                             onClick={handleValidarCNJ}
                             disabled={loading !== null || !numero.trim()}
-                            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                         >
-                            {loading === 'cnj' ? 'Validando...' : 'Validar CNJ (Grátis)'}
+                            {loading === 'cnj' && <Spinner />}
+                            <span>{loading === 'cnj' ? 'Validando...' : 'Validar CNJ (Grátis)'}</span>
                         </button>
                         <button
                             type="button"
                             onClick={handleExiste}
                             disabled={loading !== null || !numero.trim()}
-                            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                         >
-                            {loading === 'existe' ? 'Verificando...' : 'Verificar Existência (Grátis)'}
+                            {loading === 'existe' && <Spinner />}
+                            <span>
+                                {loading === 'existe'
+                                    ? `Verificando... (${(elapsedMs / 1000).toFixed(1)}s)`
+                                    : 'Verificar Existência (Grátis)'}
+                            </span>
                         </button>
                     </div>
                 </form>
+
+                {loading !== null && (
+                    <div
+                        role="status"
+                        className="mt-4 space-y-4 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5 shadow-xs"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
+                                    <Spinner className="h-4 w-4" />
+                                </div>
+                                <div>
+                                    <p className="text-xs font-semibold text-indigo-950">
+                                        {loading === 'consultar'
+                                            ? elapsedMs < 500
+                                                ? 'Validando CNJ e iniciando busca paralela no DataJud e DJEN...'
+                                                : elapsedMs < 1800
+                                                  ? 'Consultando publicações (DJEN) e andamentos do tribunal (DataJud)...'
+                                                  : 'Consolidando movimentações, partes e publicações do processo...'
+                                            : loading === 'existe'
+                                              ? 'Verificando existência do processo nas bases públicas...'
+                                              : 'Validando estrutura e dígito verificador CNJ...'}
+                                    </p>
+                                    <p className="mt-0.5 text-[11px] text-indigo-700">
+                                        Processo <span className="font-mono font-semibold">{numero}</span> ·{' '}
+                                        {(elapsedMs / 1000).toFixed(1)}s decorridos
+                                    </p>
+                                </div>
+                            </div>
+                            <span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200">
+                                {modo === 'rapido' ? 'Modo Rápido' : 'DataJud + DJEN'}
+                            </span>
+                        </div>
+
+                        {loading === 'consultar' && (
+                            <>
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                    <div className="flex items-center gap-2 rounded-xl bg-white/80 px-3 py-2 text-[11px] font-medium text-slate-700">
+                                        <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                                        <span>1. Estrutura CNJ validada</span>
+                                    </div>
+                                    <div className="flex items-center gap-2 rounded-xl bg-white/80 px-3 py-2 text-[11px] font-medium text-slate-700">
+                                        <Spinner className="h-3 w-3 text-indigo-600" />
+                                        <span>2. Publicações DJEN / PJe</span>
+                                    </div>
+                                    <div className="flex items-center gap-2 rounded-xl bg-white/80 px-3 py-2 text-[11px] font-medium text-slate-700">
+                                        <Spinner className="h-3 w-3 text-indigo-600" />
+                                        <span>
+                                            3. {modo === 'completo' ? 'Histórico DataJud (CNJ)' : 'Modo rápido ativo'}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="animate-pulse space-y-2.5 rounded-xl bg-white/70 p-4">
+                                    <div className="h-3 w-1/3 rounded bg-slate-200" />
+                                    <div className="h-3 w-2/3 rounded bg-slate-200" />
+                                    <div className="h-3 w-1/2 rounded bg-slate-200" />
+                                </div>
+                            </>
+                        )}
+                    </div>
+                )}
 
                 {erro && (
                     <div
@@ -426,7 +533,16 @@ export default function Processos({ cota: cotaInicial }: Props) {
                                     {proc.titulo && <p className="text-sm text-slate-600">{proc.titulo}</p>}
                                 </div>
                                 <div className="text-right text-xs text-slate-500">
-                                    <p>Tempo de consulta: {procResp?.tempo_ms} ms</p>
+                                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                        <span className="font-medium text-slate-700">
+                                            Tempo: {procResp?.tempo_ms} ms
+                                        </span>
+                                        {(procResp?.tempo_ms ?? 9999) < 150 && (
+                                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                                Cache rápido
+                                            </span>
+                                        )}
+                                    </div>
                                     {proc.link && (
                                         <a
                                             href={proc.link}

@@ -72,11 +72,11 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 	headers.Set("Authorization", fmt.Sprintf("ApiKey %s", c.apiKey))
 
 	var ultimaResp *network.RespostaHTTP
-	espera := 500 * time.Millisecond
+	espera := 250 * time.Millisecond
 
 	timeoutTentativa := c.timeout
-	if timeoutTentativa > 15*time.Second {
-		timeoutTentativa = 15 * time.Second
+	if timeoutTentativa > 8*time.Second {
+		timeoutTentativa = 8 * time.Second
 	}
 
 	for tentativa := 1; tentativa <= c.tentativas; tentativa++ {
