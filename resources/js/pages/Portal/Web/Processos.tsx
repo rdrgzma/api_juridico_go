@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type FormEvent } from 'react';
 import TabbedModal from '../../../components/TabbedModal';
 import WebAreaNav from '../../../components/WebAreaNav';
@@ -184,6 +184,7 @@ export default function Processos({ cota: cotaInicial }: Props) {
         consultado_em: string;
         tempo_ms: number;
         avisos?: string[];
+        carteira_sincronizada?: { processo_id: number; novas_movimentacoes: number };
         processo: ProcessoDetalhado;
     } | null>(null);
     const [elapsedMs, setElapsedMs] = useState(0);
@@ -527,6 +528,14 @@ export default function Processos({ cota: cotaInicial }: Props) {
                                                 {f}
                                             </span>
                                         ))}
+                                        {procResp?.carteira_sincronizada && (
+                                            <Link
+                                                href={`/portal/processos/${procResp.carteira_sincronizada.processo_id}`}
+                                                className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-200"
+                                            >
+                                                ✓ Carteira atualizada (+{procResp.carteira_sincronizada.novas_movimentacoes} mov.)
+                                            </Link>
+                                        )}
                                     </div>
                                     <h2 className="mt-2 font-mono text-lg font-bold text-slate-900">
                                         {proc.numero}

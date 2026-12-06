@@ -81,6 +81,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Get("/calculadora", portalcalculos.Calculadora).Name("portal.calculadora.index")
 	portal.Get("/calculos", portalcalculos.Index).Name("portal.calculos.index")
 	portal.Post("/calculos/{calculo}/atualizar", portalcalculos.Refresh).Name("portal.calculos.refresh")
+	portal.Post("/calculos/{calculo}/vincular-processo", portalcalculos.VincularProcesso).Name("portal.calculos.vincular")
 	portal.Get("/relatorios", portalrelatorios.Index).Name("portal.relatorios.index")
 	portal.Post("/relatorios", portalrelatorios.Store).Name("portal.relatorios.store")
 	portal.Put("/relatorios/configuracao", portalrelatorios.UpdateConfig).Name("portal.relatorios.config")

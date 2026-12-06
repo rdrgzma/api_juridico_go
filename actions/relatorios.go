@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"go.laravel.com/model"
 
 	"app/juridico/apikey"
+	"app/juridico/calculator"
 	"app/juridico/cnj"
 	"app/juridico/domain"
 	"app/models"
@@ -38,13 +40,14 @@ type CotaRelatorios struct {
 }
 
 type GerarRelatorioInput struct {
-	Titulo             string   `json:"titulo"`
-	Numeros            []string `json:"numeros"`
-	OABUF              string   `json:"oab_uf"`
-	OABNumero          string   `json:"oab_numero"`
-	DiasOAB            int      `json:"dias_oab"`
-	Modo               string   `json:"modo"`
-	IncluirPublicacoes *bool    `json:"incluir_publicacoes"`
+	Titulo              string   `json:"titulo"`
+	Numeros             []string `json:"numeros"`
+	OABUF               string   `json:"oab_uf"`
+	OABNumero           string   `json:"oab_numero"`
+	DiasOAB             int      `json:"dias_oab"`
+	Modo                string   `json:"modo"`
+	IncluirPublicacoes  *bool    `json:"incluir_publicacoes"`
+	IncluirCalculos     *bool    `json:"incluir_calculos"`
 	Origem              string   `json:"origem"`
 	Periodicidade       string   `json:"periodicidade"`
 	GeradoPorNome       string   `json:"-"`
@@ -54,12 +57,29 @@ type GerarRelatorioInput struct {
 	IgnorarCotaAdmin    bool     `json:"-"`
 }
 
+type CalculoVinculadoRelatorio struct {
+	UUID               string  `json:"uuid"`
+	NumeroProcesso     string  `json:"numero_processo"`
+	IndexadorCodigo    string  `json:"indexador_codigo"`
+	DataInicio         string  `json:"data_inicio"`
+	DataAtualizacao    string  `json:"data_atualizacao"`
+	ValorOriginal      float64 `json:"valor_original"`
+	PrincipalCorrigido float64 `json:"principal_corrigido"`
+	Juros              float64 `json:"juros"`
+	Multa              float64 `json:"multa"`
+	Honorarios         float64 `json:"honorarios"`
+	TotalGeral         float64 `json:"total_geral"`
+	EmitidoEm          string  `json:"emitido_em"`
+	HashValidacao      string  `json:"hash_validacao"`
+}
+
 type ItemProcessoRelatorio struct {
-	Numero   string           `json:"numero"`
-	Status   string           `json:"status"` // "encontrado", "nao_encontrado", "numero_invalido", "erro"
-	Mensagem string           `json:"mensagem,omitempty"`
-	Avisos   []string         `json:"avisos,omitempty"`
-	Processo *domain.Processo `json:"processo,omitempty"`
+	Numero   string                      `json:"numero"`
+	Status   string                      `json:"status"` // "encontrado", "nao_encontrado", "numero_invalido", "erro"
+	Mensagem string                      `json:"mensagem,omitempty"`
+	Avisos   []string                    `json:"avisos,omitempty"`
+	Processo *domain.Processo            `json:"processo,omitempty"`
+	Calculos []CalculoVinculadoRelatorio `json:"calculos,omitempty"`
 }
 
 type RelatorioSnapshot struct {
@@ -79,6 +99,7 @@ type RelatorioSnapshot struct {
 	TotalEncontrados   int                     `json:"total_encontrados"`
 	TotalMovimentacoes int                     `json:"total_movimentacoes"`
 	TotalPublicacoes   int                     `json:"total_publicacoes"`
+	TotalCalculos      int                     `json:"total_calculos"`
 	Itens              []ItemProcessoRelatorio `json:"itens"`
 }
 
@@ -211,6 +232,10 @@ func GerarRelatorioProcessos(
 	if input.IncluirPublicacoes != nil {
 		incluirPubs = *input.IncluirPublicacoes
 	}
+	incluirCalculos := true
+	if input.IncluirCalculos != nil {
+		incluirCalculos = *input.IncluirCalculos
+	}
 
 	origem := strings.ToLower(strings.TrimSpace(input.Origem))
 	if origem == "" {
@@ -236,6 +261,7 @@ func GerarRelatorioProcessos(
 	totalEncontrados := 0
 	totalMovs := 0
 	totalPubs := 0
+	totalCalculos := 0
 
 	for _, num := range numeros {
 		parsed := cnj.Parse(num)
@@ -249,12 +275,18 @@ func GerarRelatorioProcessos(
 		}
 
 		proc, avisos, err := orq.ConsultarProcessoDetalhado(ctx, parsed.Formatado, incluirPubs, modo)
+		var calcsItem []CalculoVinculadoRelatorio
+		if incluirCalculos {
+			calcsItem = buscarCalculosParaRelatorio(ctx, cliente.ID, parsed.Formatado)
+			totalCalculos += len(calcsItem)
+		}
 		if err != nil {
 			itens = append(itens, ItemProcessoRelatorio{
 				Numero:   parsed.Formatado,
 				Status:   "erro",
 				Mensagem: err.Error(),
 				Avisos:   avisos,
+				Calculos: calcsItem,
 			})
 			continue
 		}
@@ -264,9 +296,13 @@ func GerarRelatorioProcessos(
 				Status:   "nao_encontrado",
 				Mensagem: "Processo não encontrado nas bases públicas (DataJud/DJEN) ou em segredo de justiça.",
 				Avisos:   avisos,
+				Calculos: calcsItem,
 			})
 			continue
 		}
+
+		// Toda consulta em relatório também atualiza movimentações do processo cadastrado na carteira sem novas requisições externas
+		_, _, _ = SincronizarMovimentacoesDeConsulta(ctx, cliente.ID, proc)
 
 		totalEncontrados++
 		totalMovs += len(proc.Movimentacoes)
@@ -276,6 +312,7 @@ func GerarRelatorioProcessos(
 			Status:   "encontrado",
 			Avisos:   avisos,
 			Processo: proc,
+			Calculos: calcsItem,
 		})
 	}
 
@@ -312,6 +349,7 @@ func GerarRelatorioProcessos(
 		TotalEncontrados:   totalEncontrados,
 		TotalMovimentacoes: totalMovs,
 		TotalPublicacoes:   totalPubs,
+		TotalCalculos:      totalCalculos,
 		Itens:              itens,
 	}
 
@@ -393,74 +431,94 @@ func RenderRelatorioPDF(ctx context.Context, record models.RelatorioProcesso, sn
 
 	doc.HeaderBanner(snap.Titulo, sub, metaLines...)
 
-	doc.SummaryCards([][2]string{
+	cards := [][2]string{
 		{"Processos Consultados", fmt.Sprintf("%d", snap.TotalProcessos)},
 		{"Localizados no CNJ", fmt.Sprintf("%d", snap.TotalEncontrados)},
 		{"Movimentações", fmt.Sprintf("%d", snap.TotalMovimentacoes)},
 		{"Publicações DJEN", fmt.Sprintf("%d", snap.TotalPublicacoes)},
-	})
+	}
+	if snap.TotalCalculos > 0 {
+		cards = append(cards, [2]string{"Cálculos / Laudos", fmt.Sprintf("%d", snap.TotalCalculos)})
+	}
+	doc.SummaryCards(cards)
 
 	for idx, item := range snap.Itens {
 		doc.SectionTitle(fmt.Sprintf("%d. Processo %s  [%s]", idx+1, item.Numero, strings.ToUpper(item.Status)))
 
 		if item.Processo == nil {
 			doc.KeyValue("Observação", item.Mensagem)
-			doc.Spacer(8)
-			continue
-		}
-
-		p := item.Processo
-		doc.KeyValue("Tribunal / Grau", strings.TrimSpace(p.Tribunal+" "+p.Grau))
-		doc.KeyValue("Classe / Assunto", strings.TrimSpace(p.Classe+" - "+p.Assunto))
-		doc.KeyValue("Órgão Julgador / Comarca", strings.TrimSpace(p.OrgaoJulgador+" "+p.Comarca))
-		if p.ValorCausaFormatado != "" || p.DataAjuizamentoFormatada != "" {
-			doc.KeyValue("Valor da Causa / Ajuizamento", fmt.Sprintf("%s · %s", p.ValorCausaFormatado, p.DataAjuizamentoFormatada))
-		}
-
-		if len(p.Polos.Ativo) > 0 {
-			nomes := make([]string, 0, len(p.Polos.Ativo))
-			for _, pt := range p.Polos.Ativo {
-				nomes = append(nomes, pt.Nome)
+		} else {
+			p := item.Processo
+			doc.KeyValue("Tribunal / Grau", strings.TrimSpace(p.Tribunal+" "+p.Grau))
+			doc.KeyValue("Classe / Assunto", strings.TrimSpace(p.Classe+" - "+p.Assunto))
+			doc.KeyValue("Órgão Julgador / Comarca", strings.TrimSpace(p.OrgaoJulgador+" "+p.Comarca))
+			if p.ValorCausaFormatado != "" || p.DataAjuizamentoFormatada != "" {
+				doc.KeyValue("Valor da Causa / Ajuizamento", fmt.Sprintf("%s · %s", p.ValorCausaFormatado, p.DataAjuizamentoFormatada))
 			}
-			doc.KeyValue("Polo Ativo", strings.Join(nomes, "; "))
-		}
-		if len(p.Polos.Passivo) > 0 {
-			nomes := make([]string, 0, len(p.Polos.Passivo))
-			for _, pt := range p.Polos.Passivo {
-				nomes = append(nomes, pt.Nome)
-			}
-			doc.KeyValue("Polo Passivo", strings.Join(nomes, "; "))
-		}
 
-		if len(p.Movimentacoes) > 0 {
-			doc.Spacer(4)
-			doc.Subheading(fmt.Sprintf("Últimas Movimentações (%d)", len(p.Movimentacoes)))
-			maxMovs := min(10, len(p.Movimentacoes))
-			for i := 0; i < maxMovs; i++ {
-				m := p.Movimentacoes[i]
-				linha := fmt.Sprintf("[%s] %s", m.DataFormatada, m.Descricao)
-				if m.Complemento != "" {
-					comp := m.Complemento
-					if len([]rune(comp)) > 180 {
-						comp = string([]rune(comp)[:180]) + "..."
+			if len(p.Polos.Ativo) > 0 {
+				nomes := make([]string, 0, len(p.Polos.Ativo))
+				for _, pt := range p.Polos.Ativo {
+					nomes = append(nomes, pt.Nome)
+				}
+				doc.KeyValue("Polo Ativo", strings.Join(nomes, "; "))
+			}
+			if len(p.Polos.Passivo) > 0 {
+				nomes := make([]string, 0, len(p.Polos.Passivo))
+				for _, pt := range p.Polos.Passivo {
+					nomes = append(nomes, pt.Nome)
+				}
+				doc.KeyValue("Polo Passivo", strings.Join(nomes, "; "))
+			}
+
+			if len(p.Movimentacoes) > 0 {
+				doc.Spacer(4)
+				doc.Subheading(fmt.Sprintf("Últimas Movimentações (%d)", len(p.Movimentacoes)))
+				maxMovs := min(10, len(p.Movimentacoes))
+				for i := 0; i < maxMovs; i++ {
+					m := p.Movimentacoes[i]
+					linha := fmt.Sprintf("[%s] %s", m.DataFormatada, m.Descricao)
+					if m.Complemento != "" {
+						comp := m.Complemento
+						if len([]rune(comp)) > 180 {
+							comp = string([]rune(comp)[:180]) + "..."
+						}
+						linha += " — " + comp
 					}
-					linha += " — " + comp
+					doc.Bullet(linha)
 				}
-				doc.Bullet(linha)
+			}
+
+			if len(p.Publicacoes) > 0 {
+				doc.Spacer(4)
+				doc.Subheading(fmt.Sprintf("Publicações no DJEN (%d)", len(p.Publicacoes)))
+				maxPubs := min(5, len(p.Publicacoes))
+				for i := 0; i < maxPubs; i++ {
+					pub := p.Publicacoes[i]
+					txt := pub.Texto
+					if len([]rune(txt)) > 260 {
+						txt = string([]rune(txt)[:260]) + "..."
+					}
+					doc.Bullet(fmt.Sprintf("[%s · %s] %s", pub.DataFormatada, pub.Orgao, txt))
+				}
 			}
 		}
 
-		if len(p.Publicacoes) > 0 {
+		if len(item.Calculos) > 0 {
 			doc.Spacer(4)
-			doc.Subheading(fmt.Sprintf("Publicações no DJEN (%d)", len(p.Publicacoes)))
-			maxPubs := min(5, len(p.Publicacoes))
-			for i := 0; i < maxPubs; i++ {
-				pub := p.Publicacoes[i]
-				txt := pub.Texto
-				if len([]rune(txt)) > 260 {
-					txt = string([]rune(txt)[:260]) + "..."
-				}
-				doc.Bullet(fmt.Sprintf("[%s · %s] %s", pub.DataFormatada, pub.Orgao, txt))
+			doc.Subheading(fmt.Sprintf("Memórias de Cálculo / Laudos Vinculados (%d)", len(item.Calculos)))
+			for _, calc := range item.Calculos {
+				linha := fmt.Sprintf("[%s · %s] Original: R$ %.2f · Corrigido: R$ %.2f · Juros: R$ %.2f · Total: R$ %.2f (Período %s a %s)",
+					calc.EmitidoEm,
+					calc.IndexadorCodigo,
+					calc.ValorOriginal,
+					calc.PrincipalCorrigido,
+					calc.Juros,
+					calc.TotalGeral,
+					calc.DataInicio,
+					calc.DataAtualizacao,
+				)
+				doc.Bullet(linha)
 			}
 		}
 
@@ -549,4 +607,97 @@ func labelPeriodicidade(per models.PeriodicidadeRelatorio) string {
 	default:
 		return "Sob Demanda"
 	}
+}
+
+func ResumirCalculoSalvo(ctx context.Context, c models.CalculoSalvo) CalculoVinculadoRelatorio {
+	numProc := ""
+	if c.NumeroProcesso != nil {
+		numProc = strings.TrimSpace(*c.NumeroProcesso)
+	}
+	totalGeral, _ := strconv.ParseFloat(strings.TrimSpace(c.TotalGeral.String()), 64)
+
+	var req calculator.CalculoJudicialRequest
+	dataInicio := c.DataAtualizacao
+	if strings.TrimSpace(c.PayloadRequisicao) != "" {
+		if err := json.Unmarshal([]byte(c.PayloadRequisicao), &req); err == nil {
+			for _, p := range req.Parcelas {
+				dv := strings.TrimSpace(p.DataVencimento)
+				if dv != "" && (dataInicio == c.DataAtualizacao || dv < dataInicio) {
+					dataInicio = dv
+				}
+			}
+		}
+	}
+
+	var valorOrig, principalCorr, juros, multa, honorarios float64
+	if strings.TrimSpace(c.ResultadoJSON) != "" {
+		var resp calculator.CalculoJudicialResponse
+		if err := json.Unmarshal([]byte(c.ResultadoJSON), &resp); err == nil {
+			valorOrig = resp.Resumo.TotalPrincipalOriginal.InexactFloat64()
+			principalCorr = resp.Resumo.TotalPrincipalCorrigido.InexactFloat64()
+			juros = resp.Resumo.TotalJuros.InexactFloat64()
+			multa = resp.Resumo.TotalMultas.InexactFloat64()
+			honorarios = resp.Resumo.TotalHonorarios.InexactFloat64()
+			if totalGeral == 0 {
+				totalGeral = resp.Resumo.TotalGeralDevido.InexactFloat64()
+			}
+		}
+	}
+
+	return CalculoVinculadoRelatorio{
+		UUID:               c.UUID,
+		NumeroProcesso:     numProc,
+		IndexadorCodigo:    c.IndexadorCodigo,
+		DataInicio:         dataInicio,
+		DataAtualizacao:    c.DataAtualizacao,
+		ValorOriginal:      valorOrig,
+		PrincipalCorrigido: principalCorr,
+		Juros:              juros,
+		Multa:              multa,
+		Honorarios:         honorarios,
+		TotalGeral:         totalGeral,
+		EmitidoEm:          FormatarDataHoraAdmin(ctx, c.CreatedAt),
+		HashValidacao:      c.HashValidacao,
+	}
+}
+
+func buscarCalculosParaRelatorio(ctx context.Context, clienteID int64, numeroCNJ string) []CalculoVinculadoRelatorio {
+	rows, err := model.Query[models.CalculoSalvo]().
+		WhereEq("cliente_id", clienteID).
+		OrderByDesc("id").
+		Limit(200).
+		Get(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+
+	matchedProcIDs := make(map[int64]bool)
+	if procs, pErr := model.Query[models.ProcessoJuridico]().
+		WhereEq("cliente_id", clienteID).
+		WhereEq("numero_cnj", numeroCNJ).
+		Get(ctx); pErr == nil {
+		for _, p := range procs {
+			matchedProcIDs[p.ID] = true
+		}
+	}
+
+	var out []CalculoVinculadoRelatorio
+	for _, c := range rows {
+		numProc := ""
+		if c.NumeroProcesso != nil {
+			numProc = strings.TrimSpace(*c.NumeroProcesso)
+		}
+		belongs := strings.EqualFold(numProc, numeroCNJ)
+		if !belongs && c.ProcessoJuridicoID != nil {
+			belongs = matchedProcIDs[*c.ProcessoJuridicoID]
+		}
+		if !belongs {
+			continue
+		}
+		out = append(out, ResumirCalculoSalvo(ctx, c))
+		if len(out) >= 20 {
+			break
+		}
+	}
+	return out
 }

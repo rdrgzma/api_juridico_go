@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import TabbedModal from '../../components/TabbedModal';
 import PortalLayout from '../../layouts/PortalLayout';
 import { csrfHeaders, formatBRL, formatDateBR } from '../../lib/csrf';
@@ -10,6 +10,13 @@ import type {
     TipoParcela,
 } from '../../types/calculo';
 
+interface ProcessoCarteiraOpt {
+    id: number;
+    numero_cnj: string;
+    titulo: string;
+    tribunal: string;
+}
+
 interface Props {
     indices: IndiceInfo[];
     hoje: string;
@@ -19,6 +26,9 @@ interface Props {
         email?: string;
         whatsapp?: string;
     };
+    processosOpts?: ProcessoCarteiraOpt[];
+    prefillProcessoID?: number | null;
+    prefillCNJ?: string;
 }
 
 interface AutoFillResponse {
@@ -50,8 +60,36 @@ const TIPO_PARCELA_LABELS: Record<TipoParcela, string> = {
     PAGAMENTO_PARCIAL: 'Pagamento Parcial (-)',
 };
 
-export default function Calculadora({ indices, hoje, inPortal = false, prefillLead }: Props) {
-    const [numeroProcesso, setNumeroProcesso] = useState('');
+export default function Calculadora({
+    indices,
+    hoje,
+    inPortal = false,
+    prefillLead,
+    processosOpts = [],
+    prefillProcessoID = null,
+    prefillCNJ = '',
+}: Props) {
+    const [processoJuridicoId, setProcessoJuridicoId] = useState<string>(() => {
+        if (prefillProcessoID) return String(prefillProcessoID);
+        if (prefillCNJ) {
+            const match = processosOpts.find((p) => p.numero_cnj === prefillCNJ);
+            if (match) return String(match.id);
+        }
+        return '';
+    });
+    const [numeroProcesso, setNumeroProcesso] = useState(prefillCNJ || '');
+
+    useEffect(() => {
+        if (prefillProcessoID) {
+            setProcessoJuridicoId(String(prefillProcessoID));
+            const match = processosOpts.find((p) => p.id === prefillProcessoID);
+            if (match && !numeroProcesso) {
+                setNumeroProcesso(match.numero_cnj);
+            }
+        } else if (prefillCNJ && !numeroProcesso) {
+            setNumeroProcesso(prefillCNJ);
+        }
+    }, [prefillProcessoID, prefillCNJ]);
     const [dataAtualizacao, setDataAtualizacao] = useState(hoje);
     const [indexadorCodigo, setIndexadorCodigo] = useState('TJSP');
     const [aplicarDeflacao, setAplicarDeflacao] = useState(false);
@@ -354,6 +392,7 @@ export default function Calculadora({ indices, hoje, inPortal = false, prefillLe
                     email: leadEmail,
                     whatsapp: leadWhatsapp,
                     oab: leadOab,
+                    processo_juridico_id: processoJuridicoId ? Number(processoJuridicoId) : null,
                     dados_calculo: buildPayload(),
                 }),
             });
@@ -436,22 +475,48 @@ export default function Calculadora({ indices, hoje, inPortal = false, prefillLe
                                 </p>
                             </div>
 
-                            <div className="flex w-full max-w-lg flex-col gap-2 sm:flex-row">
-                                <input
-                                    type="text"
-                                    value={numeroProcesso}
-                                    onChange={(e) => setNumeroProcesso(e.target.value)}
-                                    placeholder="0000000-00.2024.8.26.0100"
-                                    className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-400 focus:border-indigo-400 focus:outline-none"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={handleAutoFill}
-                                    disabled={autoFillLoading}
-                                    className="shrink-0 rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-50"
-                                >
-                                    {autoFillLoading ? 'Consultando...' : 'Auto-preencher'}
-                                </button>
+                            <div className="flex w-full max-w-lg flex-col gap-2">
+                                {inPortal && processosOpts.length > 0 && (
+                                    <select
+                                        value={processoJuridicoId}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setProcessoJuridicoId(val);
+                                            const chosen = processosOpts.find((p) => String(p.id) === val);
+                                            if (chosen) {
+                                                setNumeroProcesso(chosen.numero_cnj);
+                                            }
+                                        }}
+                                        className="w-full rounded-xl border border-white/15 bg-slate-900/80 px-3.5 py-2 text-xs text-white focus:border-indigo-400 focus:outline-none"
+                                    >
+                                        <option value="">
+                                            Vincular a processo da carteira (opcional — ou automático pelo CNJ)
+                                        </option>
+                                        {processosOpts.map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                                {p.numero_cnj} {p.tribunal ? `(${p.tribunal})` : ''}{' '}
+                                                {p.titulo ? `— ${p.titulo.slice(0, 40)}` : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
+                                <div className="flex w-full flex-col gap-2 sm:flex-row">
+                                    <input
+                                        type="text"
+                                        value={numeroProcesso}
+                                        onChange={(e) => setNumeroProcesso(e.target.value)}
+                                        placeholder="0000000-00.2024.8.26.0100"
+                                        className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-sm text-white placeholder-slate-400 focus:border-indigo-400 focus:outline-none"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAutoFill}
+                                        disabled={autoFillLoading}
+                                        className="shrink-0 rounded-xl bg-indigo-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:opacity-50"
+                                    >
+                                        {autoFillLoading ? 'Consultando...' : 'Auto-preencher'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -1086,6 +1151,19 @@ export default function Calculadora({ indices, hoje, inPortal = false, prefillLe
                     </div>
                 ) : (
                     <div className="space-y-3">
+                        {inPortal && (processoJuridicoId || numeroProcesso.trim()) && (
+                            <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[11px] text-indigo-900">
+                                {processoJuridicoId ? (
+                                    <span>
+                                        Será vinculado ao processo selecionado e registrado no histórico de movimentações.
+                                    </span>
+                                ) : (
+                                    <span>
+                                        CNJ <strong className="font-mono">{numeroProcesso}</strong>: se cadastrado na carteira, o laudo será vinculado automaticamente.
+                                    </span>
+                                )}
+                            </div>
+                        )}
                         <div>
                             <label className="block text-xs font-medium text-slate-700">Nome Completo *</label>
                             <input

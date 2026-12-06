@@ -9,7 +9,9 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/handlers/api/apierr"
+	appmw "app/middleware"
 	"app/juridico/cnj"
 	"app/juridico/domain"
 	"app/services"
@@ -131,6 +133,10 @@ func consultar(r *web.Request, numeroFormatado string, comPublicacoes bool, modo
 		}
 		return apierr.JSON(r, http.StatusNotFound, "processo_nao_encontrado",
 			"O processo não aparece no DataJud nem no DJEN. Se foi distribuído agora, tente de novo mais tarde; processo em segredo de justiça não é publicado.")
+	}
+
+	if id := appmw.IdentidadeFrom(r); id != nil && id.ClienteID > 0 {
+		actions.SincronizarMovimentacoesDeConsulta(r, id.ClienteID, proc)
 	}
 
 	return web.JSON(domain.RespostaProcesso{

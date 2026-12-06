@@ -19,9 +19,10 @@ const (
 )
 
 type CalculoSalvo struct {
-	ID                int64           `json:"id"`
-	ClienteID         *int64          `json:"cliente_id"`
-	UUID              string          `json:"uuid"`
+	ID                 int64           `json:"id"`
+	ClienteID          *int64          `json:"cliente_id"`
+	ProcessoJuridicoID *int64          `json:"processo_juridico_id"`
+	UUID               string          `json:"uuid"`
 	HashValidacao     string          `json:"hash_validacao"`
 	NumeroProcesso    *string         `json:"numero_processo"`
 	DataAtualizacao   string          `json:"data_atualizacao"`

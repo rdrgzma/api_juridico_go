@@ -30,4 +30,5 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000022_create_ged_documentos", Run: createGedDocumentos},
 	{Name: "2026_12_06_000023_create_config_sistema_and_faturamento_cliente", Run: createConfigSistemaAndFaturamentoCliente},
 	{Name: "2026_12_06_000024_add_calculadora_flag", Run: addCalculadoraFlag},
+	{Name: "2026_12_06_000025_add_processo_to_calculos_salvos", Run: addProcessoToCalculosSalvos},
 }

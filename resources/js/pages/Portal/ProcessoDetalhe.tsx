@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import TabbedModal from '../../components/TabbedModal';
 import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
+import { formatBRL, formatDateBR } from '../../lib/csrf';
 
 interface ProcessoDetalheData {
     id: number;
@@ -81,6 +82,24 @@ interface GedDocMini {
     created_at: string;
 }
 
+interface CalculoVinculadoItem {
+    id: number;
+    uuid: string;
+    processo_juridico_id: number | null;
+    numero_processo: string;
+    indexador_codigo: string;
+    data_inicio: string;
+    data_atualizacao: string;
+    valor_original: number;
+    principal_corrigido: number;
+    juros: number;
+    multa: number;
+    honorarios: number;
+    total_geral: number;
+    hash_validacao: string;
+    criado_em_formatado?: string;
+}
+
 interface Props {
     processo: ProcessoDetalheData;
     clienteVinculado: ClienteVinculado | null;
@@ -91,6 +110,9 @@ interface Props {
     permiteAgenda: boolean;
     permiteGED?: boolean;
     documentosGed?: GedDocMini[];
+    calculosVinculados?: CalculoVinculadoItem[];
+    permiteCalculadora?: boolean;
+    permiteRelatorios?: boolean;
 }
 
 function isAudiencia(m: MovimentacaoRow): boolean {
@@ -126,6 +148,9 @@ export default function ProcessoDetalhe({
     permiteAgenda,
     permiteGED = false,
     documentosGed = [],
+    calculosVinculados = [],
+    permiteCalculadora = false,
+    permiteRelatorios = false,
 }: Props) {
     const gedForm = useForm({
         arquivo: null as File | null,
@@ -144,7 +169,9 @@ export default function ProcessoDetalhe({
         });
     }
     const [syncing, setSyncing] = useState(false);
+    const [syncModo, setSyncModo] = useState<'completo' | 'rapido'>('completo');
     const [syncElapsed, setSyncElapsed] = useState(0);
+    const [updatingCalcId, setUpdatingCalcId] = useState<number | null>(null);
     const [searchMov, setSearchMov] = useState('');
     const [onlyAudiencias, setOnlyAudiencias] = useState('');
     const [agendaModal, setAgendaModal] = useState<{
@@ -196,6 +223,7 @@ export default function ProcessoDetalhe({
         () =>
             movimentacoes.filter((m) => {
                 if (onlyAudiencias === '1' && !isAudiencia(m)) return false;
+                if (onlyAudiencias === 'calculo' && m.tipo !== 'calculo') return false;
                 return matchesSearch(searchMov, [
                     m.data_formatada,
                     m.tipo,
@@ -207,13 +235,25 @@ export default function ProcessoDetalhe({
         [movimentacoes, searchMov, onlyAudiencias],
     );
 
-    function handleSync() {
+    function handleSync(modo: 'completo' | 'rapido' = 'completo') {
+        setSyncModo(modo);
         setSyncing(true);
         router.post(
-            `/portal/processos/${processo.id}/sincronizar`,
+            `/portal/processos/${processo.id}/sincronizar?modo=${modo}`,
             {},
             {
                 onFinish: () => setSyncing(false),
+            },
+        );
+    }
+
+    function handleAtualizarCalculoHoje(calcId: number) {
+        setUpdatingCalcId(calcId);
+        router.post(
+            `/portal/calculos/${calcId}/atualizar?processo_id=${processo.id}`,
+            {},
+            {
+                onFinish: () => setUpdatingCalcId(null),
             },
         );
     }
@@ -276,21 +316,54 @@ export default function ProcessoDetalhe({
                     >
                         ← Voltar à Carteira
                     </Link>
-                    <button
-                        type="button"
-                        disabled={syncing}
-                        onClick={handleSync}
-                        className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
-                    >
-                        {syncing && (
-                            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    <div className="flex flex-wrap items-center gap-2">
+                        {permiteCalculadora && (
+                            <Link
+                                href={`/portal/calculadora?processo_id=${processo.id}`}
+                                className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+                            >
+                                + Calcular neste Processo
+                            </Link>
                         )}
-                        <span>
-                            {syncing
-                                ? `Sincronizando DataJud + DJEN... (${(syncElapsed / 1000).toFixed(1)}s)`
-                                : 'Sincronizar Movimentações e Partes (DataJud + DJEN)'}
-                        </span>
-                    </button>
+                        {permiteRelatorios && (
+                            <Link
+                                href={`/portal/relatorios?cnj=${encodeURIComponent(processo.numero_cnj)}`}
+                                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                                Gerar Relatório (com Cálculos)
+                            </Link>
+                        )}
+                        <button
+                            type="button"
+                            disabled={syncing}
+                            onClick={() => handleSync('rapido')}
+                            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
+                        >
+                            {syncing && syncModo === 'rapido' && (
+                                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" />
+                            )}
+                            <span>
+                                {syncing && syncModo === 'rapido'
+                                    ? `Consultando DataJud... (${(syncElapsed / 1000).toFixed(1)}s)`
+                                    : 'Atualizar via Consulta Rápida (DataJud)'}
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            disabled={syncing}
+                            onClick={() => handleSync('completo')}
+                            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+                        >
+                            {syncing && syncModo === 'completo' && (
+                                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                            )}
+                            <span>
+                                {syncing && syncModo === 'completo'
+                                    ? `Sincronizando DataJud + DJEN... (${(syncElapsed / 1000).toFixed(1)}s)`
+                                    : 'Sincronizar Completo (DataJud + DJEN)'}
+                            </span>
+                        </button>
+                    </div>
                 </div>
 
                 {/* Card Edição Completa e Vínculo PF/PJ + Polo */}
@@ -514,7 +587,10 @@ export default function ProcessoDetalhe({
                                         label: 'Exibir',
                                         value: onlyAudiencias,
                                         onChange: setOnlyAudiencias,
-                                        options: [{ value: '1', label: 'Somente Audiências' }],
+                                        options: [
+                                            { value: '1', label: 'Somente Audiências' },
+                                            { value: 'calculo', label: 'Cálculos / Laudos' },
+                                        ],
                                     },
                                 ]}
                                 totalCount={movimentacoes.length}
@@ -681,6 +757,102 @@ export default function ProcessoDetalhe({
                                 ))
                             )}
                         </div>
+
+                        {(permiteCalculadora || calculosVinculados.length > 0) && (
+                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h3 className="text-sm font-semibold text-slate-900">
+                                            Cálculos &amp; Laudos Vinculados ({calculosVinculados.length})
+                                        </h3>
+                                        <p className="text-[11px] text-slate-500">
+                                            Histórico de liquidações incluídas nos relatórios PDF/JSON deste processo.
+                                        </p>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {permiteRelatorios && calculosVinculados.length > 0 && (
+                                            <Link
+                                                href={`/portal/relatorios?cnj=${encodeURIComponent(processo.numero_cnj)}`}
+                                                className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                            >
+                                                Incluir no Relatório →
+                                            </Link>
+                                        )}
+                                        {permiteCalculadora && (
+                                            <Link
+                                                href={`/portal/calculadora?processo_id=${processo.id}`}
+                                                className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                                            >
+                                                + Novo Cálculo
+                                            </Link>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {calculosVinculados.length === 0 ? (
+                                    <p className="mt-3 text-xs text-slate-500">
+                                        Nenhum cálculo vinculado ainda. Clique em &ldquo;+ Novo Cálculo&rdquo; para gerar um laudo já atrelado a este processo.
+                                    </p>
+                                ) : (
+                                    <div className="mt-3 space-y-2.5">
+                                        {calculosVinculados.map((calc) => (
+                                            <div
+                                                key={calc.id}
+                                                className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 text-xs"
+                                            >
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div>
+                                                        <p className="font-semibold text-slate-900">
+                                                            {formatBRL(calc.total_geral)} ·{' '}
+                                                            <span className="text-emerald-700">
+                                                                {calc.indexador_codigo}
+                                                            </span>
+                                                        </p>
+                                                        <p className="text-[10px] text-slate-500">
+                                                            Original: {formatBRL(calc.valor_original)} · Corrigido:{' '}
+                                                            {formatBRL(calc.principal_corrigido)} · Juros:{' '}
+                                                            {formatBRL(calc.juros)}
+                                                        </p>
+                                                        <p className="mt-0.5 text-[10px] text-slate-400">
+                                                            Data-base {formatDateBR(calc.data_atualizacao)}
+                                                            {calc.criado_em_formatado
+                                                                ? ` · Emitido em ${calc.criado_em_formatado}`
+                                                                : ''}
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {permiteCalculadora && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={updatingCalcId === calc.id}
+                                                                onClick={() => handleAtualizarCalculoHoje(calc.id)}
+                                                                className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+                                                            >
+                                                                {updatingCalcId === calc.id
+                                                                    ? 'Atualizando...'
+                                                                    : 'Atualizar p/ Hoje'}
+                                                            </button>
+                                                        )}
+                                                        <Link
+                                                            href={`/laudo/${calc.uuid}/imprimir`}
+                                                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-50"
+                                                        >
+                                                            Laudo A4
+                                                        </Link>
+                                                        <a
+                                                            href={`/laudo/${calc.uuid}/exportar?formato=xlsx`}
+                                                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-50"
+                                                        >
+                                                            Excel
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         {permiteGED && (
                             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">

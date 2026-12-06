@@ -3,7 +3,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import TabbedModal from '../../components/TabbedModal';
 import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
-import { csrfHeaders } from '../../lib/csrf';
+import { csrfHeaders, formatBRL } from '../../lib/csrf';
 
 interface CotaRelatorios {
     habilitado: boolean;
@@ -28,6 +28,18 @@ interface RelatorioRow {
     gerado_em_formatado?: string;
 }
 
+interface CalculoRelatorioItem {
+    uuid: string;
+    indexador_codigo: string;
+    data_inicio: string;
+    data_atualizacao: string;
+    valor_original: number;
+    principal_corrigido: number;
+    juros: number;
+    total_geral: number;
+    emitido_em: string;
+}
+
 interface SnapshotProcessoItem {
     numero: string;
     status: string;
@@ -40,6 +52,7 @@ interface SnapshotProcessoItem {
         movimentacoes?: { data_formatada: string; descricao: string }[];
         publicacoes?: { data_formatada: string; orgao: string; texto: string }[];
     };
+    calculos?: CalculoRelatorioItem[];
 }
 
 interface RelatorioDetalhe {
@@ -54,7 +67,16 @@ interface RelatorioDetalhe {
     total_encontrados: number;
     total_movimentacoes: number;
     total_publicacoes: number;
+    total_calculos?: number;
     itens: SnapshotProcessoItem[];
+}
+
+interface ProcessoCarteiraRelatorio {
+    id: number;
+    numero_cnj: string;
+    titulo: string;
+    tribunal: string;
+    total_calculos: number;
 }
 
 interface Props {
@@ -66,6 +88,8 @@ interface Props {
     cota: CotaRelatorios;
     processosMonitorados: string[];
     relatorios: RelatorioRow[];
+    processosCarteira?: ProcessoCarteiraRelatorio[];
+    prefillCNJ?: string;
 }
 
 const PERIODICIDADE_LABEL: Record<string, string> = {
@@ -76,7 +100,14 @@ const PERIODICIDADE_LABEL: Record<string, string> = {
     sob_demanda: 'Sob demanda',
 };
 
-export default function Relatorios({ cliente, cota, processosMonitorados, relatorios }: Props) {
+export default function Relatorios({
+    cliente,
+    cota,
+    processosMonitorados,
+    relatorios,
+    processosCarteira = [],
+    prefillCNJ = '',
+}: Props) {
     const [detalhe, setDetalhe] = useState<RelatorioDetalhe | null>(null);
     const [abaDetalhe, setAbaDetalhe] = useState<'resumo' | 'processos'>('processos');
     const [loadingDetalhe, setLoadingDetalhe] = useState(false);
@@ -99,12 +130,25 @@ export default function Relatorios({ cliente, cota, processosMonitorados, relato
 
     const gerarForm = useForm({
         titulo: '',
-        numeros_texto: processosMonitorados.join('\n'),
+        numeros_texto: prefillCNJ ? prefillCNJ : processosMonitorados.join('\n'),
         oab_uf: '',
         oab_numero: '',
         modo: 'completo',
         incluir_publicacoes: true,
+        incluir_calculos: true,
     });
+
+    function adicionarProcessoDaCarteira(cnjNum: string) {
+        if (!cnjNum) return;
+        const lines = gerarForm.data.numeros_texto
+            .split(/[\n\r,;]+/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+        if (!lines.includes(cnjNum)) {
+            lines.push(cnjNum);
+        }
+        gerarForm.setData('numeros_texto', lines.join('\n'));
+    }
 
     const configForm = useForm({
         periodicidade: cota.periodicidade || 'diario',
@@ -227,6 +271,27 @@ export default function Relatorios({ cliente, cota, processosMonitorados, relato
                                 />
                             </div>
 
+                            {processosCarteira.length > 0 && (
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-700">
+                                        Adicionar da Carteira de Processos
+                                    </label>
+                                    <select
+                                        value=""
+                                        onChange={(e) => adicionarProcessoDaCarteira(e.target.value)}
+                                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                    >
+                                        <option value="">Selecionar processo da carteira para incluir...</option>
+                                        {processosCarteira.map((p) => (
+                                            <option key={p.id} value={p.numero_cnj}>
+                                                {p.numero_cnj} {p.tribunal ? `(${p.tribunal})` : ''}{' '}
+                                                {p.total_calculos > 0 ? `· ${p.total_calculos} cálculo(s)` : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+
                             <div>
                                 <label className="block text-xs font-medium text-slate-700">
                                     Processos CNJ (um por linha)
@@ -279,17 +344,30 @@ export default function Relatorios({ cliente, cota, processosMonitorados, relato
                                 </div>
                             </div>
 
-                            <label className="flex items-center gap-2 text-xs text-slate-700">
-                                <input
-                                    type="checkbox"
-                                    checked={gerarForm.data.incluir_publicacoes}
-                                    onChange={(e) =>
-                                        gerarForm.setData('incluir_publicacoes', e.target.checked)
-                                    }
-                                    className="rounded border-slate-300"
-                                />
-                                Incluir publicações e intimações do DJEN no relatório e no PDF
-                            </label>
+                            <div className="flex flex-col gap-2">
+                                <label className="flex items-center gap-2 text-xs text-slate-700">
+                                    <input
+                                        type="checkbox"
+                                        checked={gerarForm.data.incluir_publicacoes}
+                                        onChange={(e) =>
+                                            gerarForm.setData('incluir_publicacoes', e.target.checked)
+                                        }
+                                        className="rounded border-slate-300"
+                                    />
+                                    Incluir publicações do DJEN no relatório
+                                </label>
+                                <label className="flex items-center gap-2 text-xs text-slate-700">
+                                    <input
+                                        type="checkbox"
+                                        checked={gerarForm.data.incluir_calculos}
+                                        onChange={(e) =>
+                                            gerarForm.setData('incluir_calculos', e.target.checked)
+                                        }
+                                        className="rounded border-slate-300"
+                                    />
+                                    Incluir memórias de cálculo e laudos vinculados aos processos
+                                </label>
+                            </div>
 
                             <button
                                 type="submit"
@@ -592,6 +670,21 @@ export default function Relatorios({ cliente, cota, processosMonitorados, relato
                                                         {item.processo.movimentacoes?.slice(0, 5).map((m, i) => (
                                                             <li key={i}>
                                                                 <strong>{m.data_formatada}</strong> — {m.descricao}
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
+
+                                            {(item.calculos?.length ?? 0) > 0 && (
+                                                <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
+                                                    <p className="font-semibold text-emerald-900">
+                                                        Cálculos / Laudos Vinculados ({item.calculos?.length}):
+                                                    </p>
+                                                    <ul className="mt-1 space-y-1 text-[11px] text-emerald-900">
+                                                        {item.calculos?.map((c) => (
+                                                            <li key={c.uuid}>
+                                                                <strong>{formatBRL(c.total_geral)}</strong> ({c.indexador_codigo} · {c.data_inicio} a {c.data_atualizacao}) — Original {formatBRL(c.valor_original)} · Juros {formatBRL(c.juros)}
                                                             </li>
                                                         ))}
                                                     </ul>

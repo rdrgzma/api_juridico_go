@@ -21,11 +21,12 @@ import (
 )
 
 type emitirLaudoPayload struct {
-	Nome         string                            `json:"nome"`
-	Email        string                            `json:"email"`
-	Whatsapp     string                            `json:"whatsapp"`
-	OAB          string                            `json:"oab"`
-	DadosCalculo calculator.CalculoJudicialRequest `json:"dados_calculo"`
+	Nome               string                            `json:"nome"`
+	Email              string                            `json:"email"`
+	Whatsapp           string                            `json:"whatsapp"`
+	OAB                string                            `json:"oab"`
+	ProcessoJuridicoID *int64                            `json:"processo_juridico_id"`
+	DadosCalculo       calculator.CalculoJudicialRequest `json:"dados_calculo"`
 }
 
 type exportQuery struct {
@@ -73,7 +74,7 @@ func Store(r *web.Request) *web.Response {
 		clienteID = user.ClienteID
 	}
 
-	calculo, err := actions.SalvarCalculo(
+	calculo, err := actions.SalvarCalculoComProcesso(
 		r,
 		payload.DadosCalculo,
 		resultado,
@@ -85,6 +86,7 @@ func Store(r *web.Request) *web.Response {
 		},
 		r.IP(),
 		clienteID,
+		payload.ProcessoJuridicoID,
 	)
 	if err != nil {
 		return web.Fail(err)

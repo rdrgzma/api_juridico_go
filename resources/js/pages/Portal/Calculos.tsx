@@ -5,14 +5,32 @@ import PortalLayout from '../../layouts/PortalLayout';
 import { formatBRL, formatDateBR } from '../../lib/csrf';
 import type { CalculoSalvoRecord } from '../../types/calculo';
 
-interface Props {
-    calculos: CalculoSalvoRecord[];
+interface ProcessoOption {
+    id: number;
+    numero_cnj: string;
+    titulo: string;
+    tribunal: string;
 }
 
-export default function Calculos({ calculos }: Props) {
+interface Props {
+    calculos: CalculoSalvoRecord[];
+    processosOpts?: ProcessoOption[];
+}
+
+export default function Calculos({ calculos, processosOpts = [] }: Props) {
     const [updatingId, setUpdatingId] = useState<number | null>(null);
+    const [linkingId, setLinkingId] = useState<number | null>(null);
     const [search, setSearch] = useState('');
     const [indexadorFilter, setIndexadorFilter] = useState('');
+
+    function handleVincularProcesso(calcId: number, processoId: string) {
+        setLinkingId(calcId);
+        router.post(
+            `/portal/calculos/${calcId}/vincular-processo`,
+            { processo_juridico_id: processoId ? Number(processoId) : null },
+            { onFinish: () => setLinkingId(null) },
+        );
+    }
 
     const indexadorOptions = useMemo(() => {
         const uniq = Array.from(new Set(calculos.map((c) => c.indexador_codigo).filter(Boolean)));
@@ -103,12 +121,42 @@ export default function Calculos({ calculos }: Props) {
                                     filtered.map((c) => (
                                         <tr key={c.id}>
                                             <td className="px-4 py-3">
-                                                <p className="font-medium text-slate-900">
-                                                    {c.numero_processo || 'Sem número CNJ'}
-                                                </p>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <p className="font-medium text-slate-900">
+                                                        {c.processo_cnj || c.numero_processo || 'Sem número CNJ'}
+                                                    </p>
+                                                    {c.processo_juridico_id && (
+                                                        <Link
+                                                            href={`/portal/processos/${c.processo_juridico_id}`}
+                                                            className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                                        >
+                                                            Ver Processo ↗
+                                                        </Link>
+                                                    )}
+                                                </div>
+                                                {c.processo_titulo && (
+                                                    <p className="text-[11px] text-slate-600">{c.processo_titulo}</p>
+                                                )}
                                                 <p className="font-mono text-[10px] text-slate-400">
                                                     {c.uuid.slice(0, 13)}...
+                                                    {c.criado_em_formatado ? ` · ${c.criado_em_formatado}` : ''}
                                                 </p>
+                                                {processosOpts.length > 0 && (
+                                                    <select
+                                                        value={c.processo_juridico_id ? String(c.processo_juridico_id) : ''}
+                                                        disabled={linkingId === c.id}
+                                                        onChange={(e) => handleVincularProcesso(c.id, e.target.value)}
+                                                        className="mt-1.5 max-w-xs rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700"
+                                                    >
+                                                        <option value="">Sem vínculo com carteira</option>
+                                                        {processosOpts.map((p) => (
+                                                            <option key={p.id} value={p.id}>
+                                                                {p.numero_cnj}
+                                                                {p.titulo ? ` — ${p.titulo.slice(0, 28)}` : ''}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                )}
                                             </td>
                                             <td className="px-4 py-3 text-slate-600">
                                                 {formatDateBR(c.data_atualizacao)}

@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 	"golang.org/x/text/unicode/norm"
 
+	"app/actions"
 	"app/handlers/portal/portalctx"
 	"app/juridico/cnj"
 	"app/juridico/domain"
@@ -717,15 +718,20 @@ func ProcessosStore(r *web.Request) *web.Response {
 	if err := model.Create(r, &proc); err != nil {
 		return web.Fail(err)
 	}
+	_, _ = db.Exec(r, `
+		UPDATE calculos_salvos
+		SET processo_juridico_id = ?
+		WHERE cliente_id = ? AND numero_processo = ? AND processo_juridico_id IS NULL
+	`, proc.ID, cli.ID, proc.NumeroCNJ)
 
 	if input.SincronizarAgora {
-		novas, tempoMs, autoMsg, _ := sincronizarProcessoInterno(r, &proc, input.GerarClienteAuto || clienteAdvID == nil, polo)
+		novas, tempoMs, autoMsg, _ := sincronizarProcessoInterno(r, &proc, input.GerarClienteAuto || clienteAdvID == nil, polo, "completo")
 		msg := fmt.Sprintf("Processo cadastrado e sincronizado em %d ms (%d movimentação(ões)).", tempoMs, novas)
 		if autoMsg != "" {
 			msg += " " + autoMsg
 		}
 		r.Session().Flash("toast", msg)
-		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+		return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 	}
 
 	msg := fmt.Sprintf("Processo %s cadastrado na carteira.", proc.NumeroCNJ)
@@ -893,16 +899,70 @@ func ProcessosShow(r *web.Request) *web.Response {
 		`, cli.ID, proc.ID, user.ID)
 	}
 
+	type calculoProcessoRow struct {
+		ID                 int64   `json:"id"`
+		UUID               string  `json:"uuid"`
+		ProcessoJuridicoID *int64  `json:"processo_juridico_id"`
+		NumeroProcesso     string  `json:"numero_processo"`
+		IndexadorCodigo    string  `json:"indexador_codigo"`
+		DataInicio         string  `json:"data_inicio"`
+		DataAtualizacao    string  `json:"data_atualizacao"`
+		ValorOriginal      float64 `json:"valor_original"`
+		PrincipalCorrigido float64 `json:"principal_corrigido"`
+		Juros              float64 `json:"juros"`
+		Multa              float64 `json:"multa"`
+		Honorarios         float64 `json:"honorarios"`
+		TotalGeral         float64 `json:"total_geral"`
+		HashValidacao      string  `json:"hash_validacao"`
+		CriadoEmFormatado  string  `json:"criado_em_formatado"`
+	}
+	rawCalcs, _ := model.Query[models.CalculoSalvo]().
+		WhereEq("cliente_id", cli.ID).
+		OrderByDesc("id").
+		Limit(200).
+		Get(r)
+	calculosVinculados := make([]calculoProcessoRow, 0)
+	for _, c := range rawCalcs {
+		belongs := c.ProcessoJuridicoID != nil && *c.ProcessoJuridicoID == proc.ID
+		if !belongs && c.ProcessoJuridicoID == nil && c.NumeroProcesso != nil {
+			belongs = strings.EqualFold(strings.TrimSpace(*c.NumeroProcesso), proc.NumeroCNJ)
+		}
+		if !belongs {
+			continue
+		}
+		resumo := actions.ResumirCalculoSalvo(r, c)
+		calculosVinculados = append(calculosVinculados, calculoProcessoRow{
+			ID:                 c.ID,
+			UUID:               resumo.UUID,
+			ProcessoJuridicoID: c.ProcessoJuridicoID,
+			NumeroProcesso:     resumo.NumeroProcesso,
+			IndexadorCodigo:    resumo.IndexadorCodigo,
+			DataInicio:         resumo.DataInicio,
+			DataAtualizacao:    resumo.DataAtualizacao,
+			ValorOriginal:      resumo.ValorOriginal,
+			PrincipalCorrigido: resumo.PrincipalCorrigido,
+			Juros:              resumo.Juros,
+			Multa:              resumo.Multa,
+			Honorarios:         resumo.Honorarios,
+			TotalGeral:         resumo.TotalGeral,
+			HashValidacao:      resumo.HashValidacao,
+			CriadoEmFormatado:  resumo.EmitidoEm,
+		})
+	}
+
 	return inertia.Render("Portal/ProcessoDetalhe", inertia.Props{
-		"processo":         proc,
-		"clienteVinculado": clienteVinculado,
-		"partes":           partes,
-		"movimentacoes":    movs,
-		"comentarios":      comentarios,
-		"clientesOpts":     clientesOpts,
-		"permiteAgenda":    cli.AgendaHabilitada || user.IsAdmin(),
-		"permiteGED":       permiteGED,
-		"documentosGed":    docsGed,
+		"processo":           proc,
+		"clienteVinculado":   clienteVinculado,
+		"partes":             partes,
+		"movimentacoes":      movs,
+		"comentarios":        comentarios,
+		"clientesOpts":       clientesOpts,
+		"permiteAgenda":      cli.AgendaHabilitada || user.IsAdmin(),
+		"permiteGED":         permiteGED,
+		"documentosGed":      docsGed,
+		"calculosVinculados": calculosVinculados,
+		"permiteCalculadora": cli.CalculadoraHabilitada || user.IsAdmin(),
+		"permiteRelatorios":  cli.RelatoriosHabilitados || user.IsAdmin(),
 	})
 }
 
@@ -963,7 +1023,7 @@ func ProcessosUpdate(r *web.Request) *web.Response {
 
 	r.Session().Flash("toast", "Dados e vínculo do processo salvos.")
 	if strings.Contains(r.Request.Header.Get("Referer"), fmt.Sprintf("/portal/processos/%d", proc.ID)) {
-		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+		return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 	}
 	return web.RedirectRoute("portal.processos.index")
 }
@@ -995,7 +1055,7 @@ func VincularParte(r *web.Request) *web.Response {
 	}
 	if err := r.BindInto(&input); err != nil || strings.TrimSpace(input.Nome) == "" {
 		r.Session().Flash("erro", "Informe a parte do processo para vincular.")
-		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+		return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 	}
 
 	parte := ParteDetectada{
@@ -1007,7 +1067,7 @@ func VincularParte(r *web.Request) *web.Response {
 	ca, err := encontrarOuCriarClienteDaParte(r, cli.ID, parte)
 	if err != nil || ca == nil {
 		r.Session().Flash("erro", "Não foi possível vincular ou criar o cliente desta parte.")
-		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+		return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 	}
 
 	proc.ClienteAdvogadoID = &ca.ID
@@ -1032,7 +1092,7 @@ func VincularParte(r *web.Request) *web.Response {
 	}
 
 	r.Session().Flash("toast", fmt.Sprintf("Processo vinculado a '%s' (Polo %s · %s).", ca.Nome, proc.PoloCliente, proc.VinculoTipo))
-	return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+	return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 }
 
 func ProcessosDestroy(r *web.Request) *web.Response {
@@ -1081,8 +1141,27 @@ func SincronizarMovimentacoes(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	novas, tempoMs, autoMsg, avisos := sincronizarProcessoInterno(r, &proc, proc.ClienteAdvogadoID == nil, proc.PoloCliente)
-	msg := fmt.Sprintf("Sincronização concluída em %d ms · %d nova(s) movimentação(ões) salva(s).", tempoMs, novas)
+	modo := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("modo")))
+	if modo != "rapido" {
+		modo = "completo"
+	}
+
+	// Sincronização manual na carteira deve buscar movimentos frescos na fonte ao invés de reaproveitar cache antigo
+	if svcs := services.From(r); svcs != nil && svcs.Cache != nil {
+		if parsed := cnj.Parse(proc.NumeroCNJ); parsed.Valido {
+			svcs.Cache.Definir("datajud:"+parsed.Digitos, nil, -time.Second)
+			if modo == "completo" {
+				svcs.Cache.Definir("djen:"+parsed.Digitos, nil, -time.Second)
+			}
+		}
+	}
+
+	novas, tempoMs, autoMsg, avisos := sincronizarProcessoInterno(r, &proc, proc.ClienteAdvogadoID == nil, proc.PoloCliente, modo)
+	modoLabel := "Completa (DataJud + DJEN)"
+	if modo == "rapido" {
+		modoLabel = "Consulta Rápida (DataJud)"
+	}
+	msg := fmt.Sprintf("%s concluída em %d ms · %d nova(s) movimentação(ões) salva(s).", modoLabel, tempoMs, novas)
 	if autoMsg != "" {
 		msg += " " + autoMsg
 	}
@@ -1090,17 +1169,19 @@ func SincronizarMovimentacoes(r *web.Request) *web.Response {
 		msg += " " + strings.Join(avisos, " ")
 	}
 	r.Session().Flash("toast", msg)
-	return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+	return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 }
 
-func sincronizarProcessoInterno(r *web.Request, proc *models.ProcessoJuridico, autoVincular bool, poloPreferido string) (int, int64, string, []string) {
+func sincronizarProcessoInterno(r *web.Request, proc *models.ProcessoJuridico, autoVincular bool, poloPreferido string, modo string) (int, int64, string, []string) {
 	inicio := time.Now()
 	svcs := services.From(r)
 	if svcs == nil || svcs.Orquestrador == nil {
 		return 0, 0, "", []string{"Orquestrador indisponível."}
 	}
 
-	apiProc, avisos, err := svcs.Orquestrador.ConsultarProcessoDetalhado(r, proc.NumeroCNJ, true, "completo")
+	incluirPubs := modo != "rapido"
+	// Em cadastros de processos, "rapido" significa consultar apenas DataJud (sem DJEN) para atualizar andamentos mais rápido.
+	apiProc, avisos, err := svcs.Orquestrador.ConsultarProcessoDetalhado(r, proc.NumeroCNJ, incluirPubs, "completo")
 	elapsed := time.Since(inicio).Milliseconds()
 	if err != nil || apiProc == nil {
 		return 0, elapsed, "", avisos
@@ -1287,7 +1368,7 @@ func StoreMovimentacao(r *web.Request) *web.Response {
 	input, err := r.Bind[movimentacaoInput]()
 	if err != nil || strings.TrimSpace(input.Descricao) == "" {
 		r.Session().Flash("erro", "Informe a descrição da movimentação.")
-		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+		return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 	}
 
 	now := time.Now().UTC()
@@ -1318,7 +1399,7 @@ func StoreMovimentacao(r *web.Request) *web.Response {
 	}
 
 	r.Session().Flash("toast", "Movimentação adicionada ao histórico do processo.")
-	return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+	return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 }
 
 type comentarioInput struct {
@@ -1348,7 +1429,7 @@ func StoreComentario(r *web.Request) *web.Response {
 	input, err := r.Bind[comentarioInput]()
 	if err != nil || strings.TrimSpace(input.Comentario) == "" {
 		r.Session().Flash("erro", "Escreva o comentário antes de enviar.")
-		return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+		return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 	}
 
 	var movID *int64
@@ -1370,7 +1451,7 @@ func StoreComentario(r *web.Request) *web.Response {
 	}
 
 	r.Session().Flash("toast", "Comentário registrado no processo.")
-	return web.RedirectRoute("portal.processos.show", map[string]any{"processo": proc.ID})
+	return web.RedirectRoute("portal.processos.show", "processo", proc.ID)
 }
 
 func DestroyComentario(r *web.Request) *web.Response {
@@ -1398,5 +1479,5 @@ func DestroyComentario(r *web.Request) *web.Response {
 	}
 
 	r.Session().Flash("toast", "Comentário removido.")
-	return web.RedirectRoute("portal.processos.show", map[string]any{"processo": procID})
+	return web.RedirectRoute("portal.processos.show", "processo", procID)
 }

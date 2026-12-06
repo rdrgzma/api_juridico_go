@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/handlers/portal/portalctx"
 	"app/juridico/cnj"
 	"app/juridico/domain"
@@ -158,13 +159,22 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 				"O processo não aparece no DataJud nem no DJEN. Processos recentes ou em segredo de justiça podem não constar nas bases públicas.")
 		}
 
-		return web.JSON(domain.RespostaProcesso{
-			OK:           true,
-			ConsultadoEm: date.Now(r).UTC().Format(time.RFC3339),
-			TempoMs:      time.Since(inicio).Milliseconds(),
-			Avisos:       avisos,
-			Processo:     *proc,
-		})
+		novasMovs, naCarteira, procCarteiraID := actions.SincronizarMovimentacoesDeConsulta(r, cliente.ID, proc)
+
+		respMap := map[string]any{
+			"ok":            true,
+			"consultado_em": date.Now(r).UTC().Format(time.RFC3339),
+			"tempo_ms":      time.Since(inicio).Milliseconds(),
+			"avisos":        avisos,
+			"processo":      *proc,
+		}
+		if naCarteira {
+			respMap["carteira_sincronizada"] = map[string]any{
+				"processo_id":         procCarteiraID,
+				"novas_movimentacoes": novasMovs,
+			}
+		}
+		return web.JSON(respMap)
 	})
 }
 

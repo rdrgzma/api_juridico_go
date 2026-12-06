@@ -174,7 +174,48 @@ func SalvarCalculo(
 	ipOrigem string,
 	clienteID *int64,
 ) (models.CalculoSalvo, error) {
+	return SalvarCalculoComProcesso(ctx, req, resp, lead, ipOrigem, clienteID, nil)
+}
+
+func SalvarCalculoComProcesso(
+	ctx context.Context,
+	req calculator.CalculoJudicialRequest,
+	resp *calculator.CalculoJudicialResponse,
+	lead LeadInput,
+	ipOrigem string,
+	clienteID *int64,
+	processoJuridicoID *int64,
+) (models.CalculoSalvo, error) {
 	id := uuid.NewString()
+
+	var resolvedProcID *int64
+	if clienteID != nil && *clienteID > 0 {
+		if processoJuridicoID != nil && *processoJuridicoID > 0 {
+			if pj, pErr := model.Query[models.ProcessoJuridico]().
+				WhereEq("id", *processoJuridicoID).
+				WhereEq("cliente_id", *clienteID).
+				First(ctx); pErr == nil {
+				pid := pj.ID
+				resolvedProcID = &pid
+				if strings.TrimSpace(req.NumeroProcesso) == "" && strings.TrimSpace(pj.NumeroCNJ) != "" {
+					req.NumeroProcesso = pj.NumeroCNJ
+				}
+			}
+		} else if numTrim := strings.TrimSpace(req.NumeroProcesso); numTrim != "" {
+			alvo := numTrim
+			if parsed := cnj.Parse(numTrim); parsed.Valido {
+				alvo = parsed.Formatado
+				req.NumeroProcesso = parsed.Formatado
+			}
+			if pj, pErr := model.Query[models.ProcessoJuridico]().
+				WhereEq("cliente_id", *clienteID).
+				WhereEq("numero_cnj", alvo).
+				First(ctx); pErr == nil {
+				pid := pj.ID
+				resolvedProcID = &pid
+			}
+		}
+	}
 
 	totalStr := resp.Resumo.TotalGeralDevido.StringFixed(2)
 	totalNumeric, err := numeric.Parse(totalStr)
@@ -214,25 +255,44 @@ func SalvarCalculo(
 	}
 
 	record := models.CalculoSalvo{
-		ClienteID:         clienteID,
-		UUID:              id,
-		HashValidacao:     hashValidacao,
-		NumeroProcesso:    nullableString(req.NumeroProcesso),
-		DataAtualizacao:   dataAtual,
-		IndexadorCodigo:   indexador,
-		TotalGeral:        totalNumeric,
-		PayloadRequisicao: string(reqJSON),
-		ResultadoJSON:     string(respJSON),
-		LeadNome:          nullableString(lead.Nome),
-		LeadEmail:         nullableString(lead.Email),
-		LeadWhatsapp:      nullableString(lead.Whatsapp),
-		LeadOAB:           nullableString(lead.OAB),
-		StatusLead:        statusLead,
-		IPOrigem:          nullableString(ipOrigem),
+		ClienteID:          clienteID,
+		ProcessoJuridicoID: resolvedProcID,
+		UUID:               id,
+		HashValidacao:      hashValidacao,
+		NumeroProcesso:     nullableString(req.NumeroProcesso),
+		DataAtualizacao:    dataAtual,
+		IndexadorCodigo:    indexador,
+		TotalGeral:         totalNumeric,
+		PayloadRequisicao:  string(reqJSON),
+		ResultadoJSON:      string(respJSON),
+		LeadNome:           nullableString(lead.Nome),
+		LeadEmail:          nullableString(lead.Email),
+		LeadWhatsapp:       nullableString(lead.Whatsapp),
+		LeadOAB:            nullableString(lead.OAB),
+		StatusLead:         statusLead,
+		IPOrigem:           nullableString(ipOrigem),
 	}
 
 	if err := model.Create(ctx, &record); err != nil {
 		return models.CalculoSalvo{}, fmt.Errorf("salvar calculo certificado: %w", err)
+	}
+
+	// Registra no histórico de movimentações do processo quando atrelado
+	if resolvedProcID != nil && clienteID != nil {
+		agoraUTC := date.Now(ctx).UTC()
+		mov := models.ProcessoMovimentacao{
+			ProcessoJuridicoID: *resolvedProcID,
+			ClienteID:          *clienteID,
+			DataMovimento:      &agoraUTC,
+			DataFormatada:      FormatarDataAdmin(ctx, agoraUTC),
+			Tipo:               "calculo",
+			Descricao:          fmt.Sprintf("Cálculo / Laudo #%s gerado — Total: R$ %s (%s)", record.UUID[:8], totalStr, indexador),
+			Complemento:        fmt.Sprintf("Data-base: %s · Selo SHA-256: %s", dataAtual, hashValidacao[:16]),
+			Orgao:              "Calculadora Judicial",
+			Fonte:              "calculadora",
+			IDExterno:          "calc:" + record.UUID,
+		}
+		_ = model.Create(ctx, &mov)
 	}
 
 	return record, nil
@@ -311,7 +371,7 @@ func AtualizarCalculoParaHoje(ctx context.Context, original *models.CalculoSalvo
 		StatusLead: original.StatusLead,
 	}
 
-	return SalvarCalculo(ctx, req, resp, lead, derefString(original.IPOrigem), original.ClienteID)
+	return SalvarCalculoComProcesso(ctx, req, resp, lead, derefString(original.IPOrigem), original.ClienteID, original.ProcessoJuridicoID)
 }
 
 func nullableString(s string) *string {

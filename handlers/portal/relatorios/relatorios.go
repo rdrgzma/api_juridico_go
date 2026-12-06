@@ -24,6 +24,7 @@ type gerarPortalInput struct {
 	OABNumero          string `json:"oab_numero"`
 	Modo               string `json:"modo"`
 	IncluirPublicacoes bool   `json:"incluir_publicacoes"`
+	IncluirCalculos    bool   `json:"incluir_calculos"`
 }
 
 type configPortalInput struct {
@@ -79,11 +80,29 @@ func Index(r *web.Request) *web.Response {
 		})
 	}
 
+	type processoOptRelatorio struct {
+		ID           int64  `json:"id" db:"id"`
+		NumeroCNJ    string `json:"numero_cnj" db:"numero_cnj"`
+		Titulo       string `json:"titulo" db:"titulo"`
+		Tribunal     string `json:"tribunal" db:"tribunal"`
+		TotalCalculo int64  `json:"total_calculos" db:"total_calculos"`
+	}
+	processosCarteira, _ := db.Select[processoOptRelatorio](r, `
+		SELECT pj.id, pj.numero_cnj, pj.titulo, pj.tribunal,
+		       (SELECT COUNT(*) FROM calculos_salvos cs WHERE cs.cliente_id = pj.cliente_id AND (cs.processo_juridico_id = pj.id OR (cs.processo_juridico_id IS NULL AND cs.numero_processo = pj.numero_cnj))) AS total_calculos
+		FROM processos_juridicos pj
+		WHERE pj.cliente_id = ?
+		ORDER BY pj.id DESC
+		LIMIT 200
+	`, cliente.ID)
+
 	return inertia.Render("Portal/Relatorios", inertia.Props{
 		"cliente":              cliente,
 		"cota":                 cota,
 		"processosMonitorados": actions.ParseProcessosMonitorados(cliente.RelatorioProcessosMonitorados),
 		"relatorios":           views,
+		"processosCarteira":    processosCarteira,
+		"prefillCNJ":           strings.TrimSpace(r.URL.Query().Get("cnj")),
 	})
 }
 
@@ -100,6 +119,7 @@ func Store(r *web.Request) *web.Response {
 		return ch == '\n' || ch == '\r' || ch == ',' || ch == ';'
 	})
 	incluirPubs := input.IncluirPublicacoes
+	incluirCalcs := input.IncluirCalculos
 
 	user := models.CurrentUser(r)
 	autorNome, autorEmail := "", ""
@@ -115,6 +135,7 @@ func Store(r *web.Request) *web.Response {
 		OABNumero:           input.OABNumero,
 		Modo:                input.Modo,
 		IncluirPublicacoes:  &incluirPubs,
+		IncluirCalculos:     &incluirCalcs,
 		Origem:              "web",
 		Periodicidade:       string(models.PeriodicidadeSobDemanda),
 		GeradoPorNome:       autorNome,
