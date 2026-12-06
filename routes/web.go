@@ -24,6 +24,7 @@ import (
 	portalchaves "app/handlers/portal/chaves"
 	portaldashboard "app/handlers/portal/dashboard"
 	portaldocs "app/handlers/portal/docs"
+	portalequipe "app/handlers/portal/equipe"
 	portalrelatorios "app/handlers/portal/relatorios"
 	portalusos "app/handlers/portal/usos"
 	portalweb "app/handlers/portal/webarea"
@@ -52,6 +53,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	guest := route.Middleware(auth.RedirectIfAuthenticated{})
 	guest.Get("/login", sessions.Create).Name("login")
 	guest.Post("/login", sessions.Store).Name("login.store")
+	guest.Get("/forgot-password", sessions.ForgotForm).Name("password.forgot")
+	guest.Post("/forgot-password", sessions.SendResetLink).Name("password.email")
+	guest.Get("/reset-password/{token}", sessions.ResetForm).Name("password.reset")
+	guest.Post("/reset-password", sessions.ResetPassword).Name("password.update")
 
 	authed := route.Middleware(auth.Authenticate{})
 	authed.Post("/logout", sessions.Destroy).Name("logout")
@@ -72,6 +77,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Get("/relatorios/{uuid}/json", portalrelatorios.ShowJSON).Name("portal.relatorios.json")
 	portal.Get("/relatorios/{uuid}/pdf", portalrelatorios.ExportPDF).Name("portal.relatorios.pdf")
 	portal.Delete("/relatorios/{uuid}", portalrelatorios.Destroy).Name("portal.relatorios.destroy")
+	portal.Get("/equipe", portalequipe.Index).Name("portal.equipe.index")
+	portal.Post("/equipe", portalequipe.Store).Name("portal.equipe.store")
+	portal.Patch("/equipe/{membro}", portalequipe.Toggle).Name("portal.equipe.toggle")
+	portal.Put("/equipe/whitelabel", portalequipe.SaveWhiteLabel).Name("portal.equipe.whitelabel")
 	portal.Get("/documentacao", portaldocs.Show).Name("portal.docs.show")
 
 	// Área Web do Cliente (/portal/web) — todos os recursos da API integrados no painel visual

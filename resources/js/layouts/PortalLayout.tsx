@@ -64,6 +64,7 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
         ...(permiteWeb ? [{ href: '/portal/web', label: 'Área Web', highlight: true }] : []),
         { href: '/portal', label: 'Meu Plano & Cota' },
         { href: '/portal/relatorios', label: 'Relatórios' },
+        { href: '/portal/equipe', label: 'Equipe & Marca' },
         ...(permiteAPI ? [{ href: '/portal/chaves', label: 'Minhas Chaves API' }] : []),
         { href: '/portal/usos', label: 'Histórico de Uso' },
         { href: '/portal/calculos', label: 'Meus Cálculos' },
