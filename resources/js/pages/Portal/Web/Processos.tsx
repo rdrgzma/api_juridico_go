@@ -1,5 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type FormEvent } from 'react';
+import TabbedModal from '../../../components/TabbedModal';
 import WebAreaNav from '../../../components/WebAreaNav';
 import PortalLayout from '../../../layouts/PortalLayout';
 import { csrfHeaders } from '../../../lib/csrf';
@@ -697,102 +698,87 @@ export default function Processos({ cota: cotaInicial }: Props) {
                     </div>
                 )}
 
-                {agendaModal && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <form
-                            onSubmit={handleSaveAgendaMov}
-                            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-                        >
-                            <h3 className="text-base font-semibold text-slate-900">
-                                Enviar Movimentação para a Agenda
-                            </h3>
-                            <div className="mt-4 space-y-3">
+                <TabbedModal
+                    open={Boolean(agendaModal)}
+                    onClose={() => setAgendaModal(null)}
+                    title="Enviar Movimentação para a Agenda"
+                    subtitle="Crie um compromisso vinculado diretamente a esta movimentação."
+                    maxWidthClass="max-w-lg"
+                    onSubmit={handleSaveAgendaMov}
+                    submitLabel="Confirmar na Agenda"
+                >
+                    {agendaModal && (
+                        <div className="space-y-3">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Título *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={agendaModal.titulo}
+                                    onChange={(e) =>
+                                        setAgendaModal({ ...agendaModal, titulo: e.target.value })
+                                    }
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <div>
-                                    <label className="block text-xs font-medium text-slate-700">Título</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={agendaModal.titulo}
+                                    <label className="block text-xs font-medium text-slate-700">Tipo</label>
+                                    <select
+                                        value={agendaModal.tipo}
                                         onChange={(e) =>
-                                            setAgendaModal({ ...agendaModal, titulo: e.target.value })
+                                            setAgendaModal({ ...agendaModal, tipo: e.target.value })
                                         }
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                    <div>
-                                        <label className="block text-xs font-medium text-slate-700">Tipo</label>
-                                        <select
-                                            value={agendaModal.tipo}
-                                            onChange={(e) =>
-                                                setAgendaModal({ ...agendaModal, tipo: e.target.value })
-                                            }
-                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                        >
-                                            <option value="audiencia">Audiência</option>
-                                            <option value="prazo">Prazo</option>
-                                            <option value="reuniao">Reunião</option>
-                                            <option value="diligencia">Diligência</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-medium text-slate-700">
-                                            Data e Hora
-                                        </label>
-                                        <input
-                                            type="datetime-local"
-                                            required
-                                            value={agendaModal.inicio_em}
-                                            onChange={(e) =>
-                                                setAgendaModal({ ...agendaModal, inicio_em: e.target.value })
-                                            }
-                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                        />
-                                    </div>
+                                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                    >
+                                        <option value="audiencia">Audiência</option>
+                                        <option value="prazo">Prazo</option>
+                                        <option value="reuniao">Reunião</option>
+                                        <option value="diligencia">Diligência</option>
+                                    </select>
                                 </div>
                                 <div>
                                     <label className="block text-xs font-medium text-slate-700">
-                                        Local / Vara / Link
+                                        Data e Hora *
                                     </label>
                                     <input
-                                        type="text"
-                                        value={agendaModal.local_ou_link}
+                                        type="datetime-local"
+                                        required
+                                        value={agendaModal.inicio_em}
                                         onChange={(e) =>
-                                            setAgendaModal({ ...agendaModal, local_ou_link: e.target.value })
-                                        }
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Descrição</label>
-                                    <textarea
-                                        rows={3}
-                                        value={agendaModal.descricao}
-                                        onChange={(e) =>
-                                            setAgendaModal({ ...agendaModal, descricao: e.target.value })
+                                            setAgendaModal({ ...agendaModal, inicio_em: e.target.value })
                                         }
                                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                                     />
                                 </div>
                             </div>
-                            <div className="mt-5 flex justify-end gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setAgendaModal(null)}
-                                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                                >
-                                    Confirmar na Agenda
-                                </button>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Local / Vara / Link
+                                </label>
+                                <input
+                                    type="text"
+                                    value={agendaModal.local_ou_link}
+                                    onChange={(e) =>
+                                        setAgendaModal({ ...agendaModal, local_ou_link: e.target.value })
+                                    }
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
                             </div>
-                        </form>
-                    </div>
-                )}
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Descrição</label>
+                                <textarea
+                                    rows={3}
+                                    value={agendaModal.descricao}
+                                    onChange={(e) =>
+                                        setAgendaModal({ ...agendaModal, descricao: e.target.value })
+                                    }
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                        </div>
+                    )}
+                </TabbedModal>
             </PortalLayout>
         </>
     );

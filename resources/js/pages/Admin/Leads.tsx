@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState, type DragEvent, type FormEvent } from 'react';
+import TabbedModal from '../../components/TabbedModal';
 import AdminLayout from '../../layouts/AdminLayout';
 import { formatBRL, formatDateBR } from '../../lib/csrf';
 
@@ -141,10 +142,14 @@ export default function Leads({
 
     // Modais
     const [modalNovo, setModalNovo] = useState(false);
+    const [abaNovo, setAbaNovo] = useState<'contato' | 'crm'>('contato');
     const [editandoLead, setEditandoLead] = useState<CalculoLead | null>(null);
+    const [abaEditar, setAbaEditar] = useState<'contato' | 'crm'>('contato');
     const [convertendoLead, setConvertendoLead] = useState<CalculoLead | null>(null);
     const [modalAutomacao, setModalAutomacao] = useState(false);
+    const [abaAutomacao, setAbaAutomacao] = useState<'tokens' | 'docs'>('tokens');
     const [modalFluxos, setModalFluxos] = useState(false);
+    const [abaFluxos, setAbaFluxos] = useState<'lista' | 'formulario'>('lista');
 
     // Gestão de etapas/fluxos
     const [editEtapaId, setEditEtapaId] = useState<number | null>(null);
@@ -851,116 +856,35 @@ export default function Leads({
                     </div>
                 )}
 
-                {/* Modal Gerenciar Fluxos / Etapas do Kanban */}
-                {modalFluxos && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <h2 className="text-base font-semibold text-slate-900">
-                                        Gerenciar Fluxos & Etapas do Kanban
-                                    </h2>
-                                    <p className="text-xs text-slate-500">
-                                        Adicione, renomeie, reordene ou remova colunas do funil CRM.
-                                    </p>
-                                </div>
+                {/* Modal Gerenciar Fluxos / Etapas do Kanban com Abas */}
+                <TabbedModal
+                    open={modalFluxos}
+                    onClose={() => setModalFluxos(false)}
+                    title="Gerenciar Fluxos & Etapas do Kanban"
+                    subtitle="Adicione, renomeie, reordene ou remova colunas do funil CRM."
+                    maxWidthClass="max-w-2xl"
+                    tabs={[
+                        { id: 'lista', label: 'Etapas do Funil', badge: etapas.length },
+                        { id: 'formulario', label: editEtapaId ? 'Editar Etapa' : 'Nova Etapa' },
+                    ]}
+                    activeTab={abaFluxos}
+                    onTabChange={(id) => setAbaFluxos(id as 'lista' | 'formulario')}
+                >
+                    {abaFluxos === 'lista' && (
+                        <div className="space-y-3">
+                            <div className="flex justify-end">
                                 <button
                                     type="button"
-                                    onClick={() => setModalFluxos(false)}
-                                    className="text-slate-400 hover:text-slate-700"
+                                    onClick={() => {
+                                        resetEtapaForm();
+                                        setAbaFluxos('formulario');
+                                    }}
+                                    className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
                                 >
-                                    ✕
+                                    + Nova Etapa
                                 </button>
                             </div>
-
-                            <form
-                                onSubmit={handleSalvarEtapa}
-                                className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-12"
-                            >
-                                <div className="sm:col-span-5">
-                                    <label className="block text-[11px] font-medium text-slate-700">
-                                        Nome da Etapa *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={etapaForm.data.nome}
-                                        onChange={(e) => etapaForm.setData('nome', e.target.value)}
-                                        placeholder="Ex: Proposta Enviada"
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                                    />
-                                </div>
-                                <div className="sm:col-span-3">
-                                    <label className="block text-[11px] font-medium text-slate-700">Cor</label>
-                                    <select
-                                        value={etapaForm.data.cor}
-                                        onChange={(e) => etapaForm.setData('cor', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                                    >
-                                        <option value="sky">Azul Claro</option>
-                                        <option value="indigo">Índigo</option>
-                                        <option value="amber">Âmbar</option>
-                                        <option value="emerald">Esmeralda</option>
-                                        <option value="purple">Roxo</option>
-                                        <option value="rose">Vermelho</option>
-                                        <option value="slate">Cinza</option>
-                                    </select>
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="block text-[11px] font-medium text-slate-700">Ordem</label>
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        value={etapaForm.data.ordem}
-                                        onChange={(e) => etapaForm.setData('ordem', Number(e.target.value))}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                                    />
-                                </div>
-                                <div className="flex items-end gap-1 sm:col-span-2">
-                                    <button
-                                        type="submit"
-                                        disabled={etapaForm.processing}
-                                        className="w-full rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                                    >
-                                        {editEtapaId ? 'Salvar' : '+ Criar'}
-                                    </button>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-700 sm:col-span-12">
-                                    <label className="flex items-center gap-1.5">
-                                        <input
-                                            type="checkbox"
-                                            checked={etapaForm.data.padrao_inicial}
-                                            onChange={(e) =>
-                                                etapaForm.setData('padrao_inicial', e.target.checked)
-                                            }
-                                            className="rounded border-slate-300"
-                                        />
-                                        Etapa inicial padrão de novos leads
-                                    </label>
-                                    <label className="flex items-center gap-1.5">
-                                        <input
-                                            type="checkbox"
-                                            checked={etapaForm.data.eh_convertido}
-                                            onChange={(e) =>
-                                                etapaForm.setData('eh_convertido', e.target.checked)
-                                            }
-                                            className="rounded border-slate-300"
-                                        />
-                                        Marca lead como convertido/ganho
-                                    </label>
-                                    {editEtapaId && (
-                                        <button
-                                            type="button"
-                                            onClick={resetEtapaForm}
-                                            className="text-indigo-600 hover:underline"
-                                        >
-                                            Cancelar edição
-                                        </button>
-                                    )}
-                                </div>
-                            </form>
-
-                            <ul className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs">
+                            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs">
                                 {etapas.map((et) => {
                                     const st = COR_STYLES[et.cor] ?? COR_STYLES.slate;
                                     return (
@@ -990,7 +914,10 @@ export default function Leads({
                                             <div className="flex items-center gap-1.5">
                                                 <button
                                                     type="button"
-                                                    onClick={() => iniciarEdicaoEtapa(et)}
+                                                    onClick={() => {
+                                                        iniciarEdicaoEtapa(et);
+                                                        setAbaFluxos('formulario');
+                                                    }}
                                                     className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
                                                 >
                                                     Editar
@@ -1009,325 +936,379 @@ export default function Leads({
                                 })}
                             </ul>
                         </div>
-                    </div>
-                )}
+                    )}
 
-                {/* Modal + Novo Lead Manual */}
-                {modalNovo && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-base font-semibold text-slate-900">Cadastrar Novo Lead no CRM</h2>
-                                <button
-                                    type="button"
-                                    onClick={() => setModalNovo(false)}
-                                    className="text-slate-400 hover:text-slate-700"
-                                >
-                                    ✕
-                                </button>
+                    {abaFluxos === 'formulario' && (
+                        <form
+                            onSubmit={handleSalvarEtapa}
+                            className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-12"
+                        >
+                            <div className="sm:col-span-6">
+                                <label className="block text-[11px] font-medium text-slate-700">
+                                    Nome da Etapa *
+                                </label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={etapaForm.data.nome}
+                                    onChange={(e) => etapaForm.setData('nome', e.target.value)}
+                                    placeholder="Ex: Proposta Enviada"
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                                />
                             </div>
-
-                            <form onSubmit={handleCriarLead} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">Nome *</label>
+                            <div className="sm:col-span-4">
+                                <label className="block text-[11px] font-medium text-slate-700">Cor</label>
+                                <select
+                                    value={etapaForm.data.cor}
+                                    onChange={(e) => etapaForm.setData('cor', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                >
+                                    <option value="sky">Azul Claro</option>
+                                    <option value="indigo">Índigo</option>
+                                    <option value="amber">Âmbar</option>
+                                    <option value="emerald">Esmeralda</option>
+                                    <option value="purple">Roxo</option>
+                                    <option value="rose">Vermelho</option>
+                                    <option value="slate">Cinza</option>
+                                </select>
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className="block text-[11px] font-medium text-slate-700">Ordem</label>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    value={etapaForm.data.ordem}
+                                    onChange={(e) => etapaForm.setData('ordem', Number(e.target.value))}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-700 sm:col-span-12">
+                                <label className="flex items-center gap-1.5">
                                     <input
-                                        type="text"
-                                        required
-                                        value={novoForm.data.nome}
-                                        onChange={(e) => novoForm.setData('nome', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        type="checkbox"
+                                        checked={etapaForm.data.padrao_inicial}
+                                        onChange={(e) =>
+                                            etapaForm.setData('padrao_inicial', e.target.checked)
+                                        }
+                                        className="rounded border-slate-300"
                                     />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">E-mail</label>
+                                    Etapa inicial padrão de novos leads
+                                </label>
+                                <label className="flex items-center gap-1.5">
                                     <input
-                                        type="email"
-                                        value={novoForm.data.email}
-                                        onChange={(e) => novoForm.setData('email', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        type="checkbox"
+                                        checked={etapaForm.data.eh_convertido}
+                                        onChange={(e) =>
+                                            etapaForm.setData('eh_convertido', e.target.checked)
+                                        }
+                                        className="rounded border-slate-300"
                                     />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">WhatsApp</label>
-                                    <input
-                                        type="text"
-                                        value={novoForm.data.whatsapp}
-                                        onChange={(e) => novoForm.setData('whatsapp', e.target.value)}
-                                        placeholder="(11) 99999-8888"
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">OAB</label>
-                                    <input
-                                        type="text"
-                                        value={novoForm.data.oab}
-                                        onChange={(e) => novoForm.setData('oab', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Etapa Kanban</label>
-                                    <select
-                                        value={novoForm.data.status_lead}
-                                        onChange={(e) => novoForm.setData('status_lead', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                                    >
-                                        {etapas.map((et) => (
-                                            <option key={et.slug} value={et.slug}>
-                                                {et.nome}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Origem</label>
-                                    <select
-                                        value={novoForm.data.origem}
-                                        onChange={(e) => novoForm.setData('origem', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                                    >
-                                        <option value="manual">Manual</option>
-                                        <option value="whatsapp">WhatsApp</option>
-                                        <option value="landing_page">Landing Page</option>
-                                        <option value="automacao">Automação</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Tags</label>
-                                    <input
-                                        type="text"
-                                        value={novoForm.data.tags}
-                                        onChange={(e) => novoForm.setData('tags', e.target.value)}
-                                        placeholder="indicacao, plano-web"
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">Observações CRM</label>
-                                    <textarea
-                                        rows={3}
-                                        value={novoForm.data.observacoes_crm}
-                                        onChange={(e) => novoForm.setData('observacoes_crm', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div className="mt-2 flex justify-end gap-2 sm:col-span-2">
+                                    Marca lead como convertido/ganho
+                                </label>
+                            </div>
+                            <div className="flex items-center justify-end gap-2 sm:col-span-12">
+                                {editEtapaId && (
                                     <button
                                         type="button"
-                                        onClick={() => setModalNovo(false)}
-                                        className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
+                                        onClick={() => {
+                                            resetEtapaForm();
+                                            setAbaFluxos('lista');
+                                        }}
+                                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
                                     >
-                                        Cancelar
+                                        Cancelar edição
                                     </button>
-                                    <button
-                                        type="submit"
-                                        disabled={novoForm.processing}
-                                        className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                                    >
-                                        Cadastrar Lead
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                )}
-
-                {/* Modal Editar Lead */}
-                {editandoLead && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-base font-semibold text-slate-900">
-                                    Editar Lead #{editandoLead.id}
-                                </h2>
+                                )}
                                 <button
-                                    type="button"
-                                    onClick={() => setEditandoLead(null)}
-                                    className="text-slate-400 hover:text-slate-700"
+                                    type="submit"
+                                    disabled={etapaForm.processing}
+                                    className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                                 >
-                                    ✕
+                                    {editEtapaId ? 'Salvar Etapa' : '+ Criar Etapa'}
                                 </button>
                             </div>
+                        </form>
+                    )}
+                </TabbedModal>
 
-                            <form onSubmit={handleSalvarEdicao} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">Nome</label>
-                                    <input
-                                        type="text"
-                                        value={editForm.data.nome}
-                                        onChange={(e) => editForm.setData('nome', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">E-mail</label>
-                                    <input
-                                        type="email"
-                                        value={editForm.data.email}
-                                        onChange={(e) => editForm.setData('email', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">WhatsApp</label>
-                                    <input
-                                        type="text"
-                                        value={editForm.data.whatsapp}
-                                        onChange={(e) => editForm.setData('whatsapp', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Etapa Kanban</label>
-                                    <select
-                                        value={editForm.data.status_lead}
-                                        onChange={(e) => editForm.setData('status_lead', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                                    >
-                                        {etapas.map((et) => (
-                                            <option key={et.slug} value={et.slug}>
-                                                {et.nome}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Tags</label>
-                                    <input
-                                        type="text"
-                                        value={editForm.data.tags}
-                                        onChange={(e) => editForm.setData('tags', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Observações CRM
-                                    </label>
-                                    <textarea
-                                        rows={4}
-                                        value={editForm.data.observacoes_crm}
-                                        onChange={(e) => editForm.setData('observacoes_crm', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div className="mt-2 flex justify-end gap-2 sm:col-span-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setEditandoLead(null)}
-                                        className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
-                                    >
-                                        Cancelar
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={editForm.processing}
-                                        className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                                    >
-                                        Salvar Alterações
-                                    </button>
-                                </div>
-                            </form>
+                {/* Modal + Novo Lead Manual com Abas */}
+                <TabbedModal
+                    open={modalNovo}
+                    onClose={() => setModalNovo(false)}
+                    title="Cadastrar Novo Lead no CRM"
+                    subtitle="Organize dados de contato e classificação no funil."
+                    maxWidthClass="max-w-lg"
+                    tabs={[
+                        { id: 'contato', label: 'Contato' },
+                        { id: 'crm', label: 'Funil & Notas' },
+                    ]}
+                    activeTab={abaNovo}
+                    onTabChange={(id) => setAbaNovo(id as 'contato' | 'crm')}
+                    onSubmit={handleCriarLead}
+                    processing={novoForm.processing}
+                    submitLabel="Cadastrar Lead"
+                    submitProcessingLabel="Cadastrando..."
+                >
+                    {abaNovo === 'contato' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">Nome *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={novoForm.data.nome}
+                                    onChange={(e) => novoForm.setData('nome', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">E-mail</label>
+                                <input
+                                    type="email"
+                                    value={novoForm.data.email}
+                                    onChange={(e) => novoForm.setData('email', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">WhatsApp</label>
+                                <input
+                                    type="text"
+                                    value={novoForm.data.whatsapp}
+                                    onChange={(e) => novoForm.setData('whatsapp', e.target.value)}
+                                    placeholder="(11) 99999-8888"
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">OAB</label>
+                                <input
+                                    type="text"
+                                    value={novoForm.data.oab}
+                                    onChange={(e) => novoForm.setData('oab', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
                         </div>
-                    </div>
-                )}
+                    )}
+
+                    {abaNovo === 'crm' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Etapa Kanban</label>
+                                <select
+                                    value={novoForm.data.status_lead}
+                                    onChange={(e) => novoForm.setData('status_lead', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                                >
+                                    {etapas.map((et) => (
+                                        <option key={et.slug} value={et.slug}>
+                                            {et.nome}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Origem</label>
+                                <select
+                                    value={novoForm.data.origem}
+                                    onChange={(e) => novoForm.setData('origem', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                                >
+                                    <option value="manual">Manual</option>
+                                    <option value="whatsapp">WhatsApp</option>
+                                    <option value="landing_page">Landing Page</option>
+                                    <option value="automacao">Automação</option>
+                                </select>
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">Tags</label>
+                                <input
+                                    type="text"
+                                    value={novoForm.data.tags}
+                                    onChange={(e) => novoForm.setData('tags', e.target.value)}
+                                    placeholder="indicacao, plano-web"
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Observações CRM
+                                </label>
+                                <textarea
+                                    rows={3}
+                                    value={novoForm.data.observacoes_crm}
+                                    onChange={(e) => novoForm.setData('observacoes_crm', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                        </div>
+                    )}
+                </TabbedModal>
+
+                {/* Modal Editar Lead com Abas */}
+                <TabbedModal
+                    open={Boolean(editandoLead)}
+                    onClose={() => setEditandoLead(null)}
+                    title={editandoLead ? `Editar Lead #${editandoLead.id}` : 'Editar Lead'}
+                    subtitle={editandoLead?.lead_nome || editandoLead?.lead_email || undefined}
+                    maxWidthClass="max-w-lg"
+                    tabs={[
+                        { id: 'contato', label: 'Contato' },
+                        { id: 'crm', label: 'Funil & Notas' },
+                    ]}
+                    activeTab={abaEditar}
+                    onTabChange={(id) => setAbaEditar(id as 'contato' | 'crm')}
+                    onSubmit={handleSalvarEdicao}
+                    processing={editForm.processing}
+                    submitLabel="Salvar Alterações"
+                >
+                    {abaEditar === 'contato' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">Nome</label>
+                                <input
+                                    type="text"
+                                    value={editForm.data.nome}
+                                    onChange={(e) => editForm.setData('nome', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">E-mail</label>
+                                <input
+                                    type="email"
+                                    value={editForm.data.email}
+                                    onChange={(e) => editForm.setData('email', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">WhatsApp</label>
+                                <input
+                                    type="text"
+                                    value={editForm.data.whatsapp}
+                                    onChange={(e) => editForm.setData('whatsapp', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {abaEditar === 'crm' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Etapa Kanban</label>
+                                <select
+                                    value={editForm.data.status_lead}
+                                    onChange={(e) => editForm.setData('status_lead', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                                >
+                                    {etapas.map((et) => (
+                                        <option key={et.slug} value={et.slug}>
+                                            {et.nome}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Tags</label>
+                                <input
+                                    type="text"
+                                    value={editForm.data.tags}
+                                    onChange={(e) => editForm.setData('tags', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Observações CRM
+                                </label>
+                                <textarea
+                                    rows={4}
+                                    value={editForm.data.observacoes_crm}
+                                    onChange={(e) => editForm.setData('observacoes_crm', e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                        </div>
+                    )}
+                </TabbedModal>
 
                 {/* Modal Converter em Cliente */}
-                {convertendoLead && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-                            <h2 className="text-base font-semibold text-slate-900">Converter Lead em Cliente</h2>
-                            <p className="mt-1 text-xs text-slate-500">
-                                <strong>{convertendoLead.lead_nome || convertendoLead.lead_email}</strong> (
-                                {convertendoLead.lead_email})
-                            </p>
-
-                            <form onSubmit={handleConfirmarConversao} className="mt-4 space-y-3">
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Plano Inicial</label>
-                                    <select
-                                        value={convPlano}
-                                        onChange={(e) => {
-                                            setConvPlano(e.target.value);
-                                            const pl = planos.find((p) => p.slug === e.target.value);
-                                            if (pl) setConvPerfil(pl.perfil_padrao);
-                                        }}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                                    >
-                                        {planos.map((p) => (
-                                            <option key={p.slug} value={p.slug}>
-                                                {p.nome} ({formatBRL(p.valor_mensal_centavos / 100)}/mês)
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Perfil de Acesso
-                                    </label>
-                                    <select
-                                        value={convPerfil}
-                                        onChange={(e) =>
-                                            setConvPerfil(e.target.value as 'api' | 'web' | 'ambos')
-                                        }
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                                    >
-                                        <option value="web">Cliente Web</option>
-                                        <option value="api">Somente API</option>
-                                        <option value="ambos">Web + API</option>
-                                    </select>
-                                </div>
-                                <div className="mt-4 flex justify-end gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setConvertendoLead(null)}
-                                        className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
-                                    >
-                                        Cancelar
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={converting}
-                                        className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                                    >
-                                        {converting ? 'Convertendo...' : 'Confirmar Conversão'}
-                                    </button>
-                                </div>
-                            </form>
+                <TabbedModal
+                    open={Boolean(convertendoLead)}
+                    onClose={() => setConvertendoLead(null)}
+                    title="Converter Lead em Cliente"
+                    subtitle={
+                        convertendoLead
+                            ? `${convertendoLead.lead_nome || convertendoLead.lead_email} (${convertendoLead.lead_email})`
+                            : undefined
+                    }
+                    maxWidthClass="max-w-md"
+                    onSubmit={handleConfirmarConversao}
+                    processing={converting}
+                    submitLabel="Confirmar Conversão"
+                    submitProcessingLabel="Convertendo..."
+                    submitTone="indigo"
+                >
+                    <div className="space-y-3">
+                        <div>
+                            <label className="block text-xs font-medium text-slate-700">Plano Inicial</label>
+                            <select
+                                value={convPlano}
+                                onChange={(e) => {
+                                    setConvPlano(e.target.value);
+                                    const pl = planos.find((p) => p.slug === e.target.value);
+                                    if (pl) setConvPerfil(pl.perfil_padrao);
+                                }}
+                                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                            >
+                                {planos.map((p) => (
+                                    <option key={p.slug} value={p.slug}>
+                                        {p.nome} ({formatBRL(p.valor_mensal_centavos / 100)}/mês)
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-700">Perfil de Acesso</label>
+                            <select
+                                value={convPerfil}
+                                onChange={(e) => setConvPerfil(e.target.value as 'api' | 'web' | 'ambos')}
+                                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                            >
+                                <option value="web">Cliente Web</option>
+                                <option value="api">Somente API</option>
+                                <option value="ambos">Web + API</option>
+                            </select>
                         </div>
                     </div>
-                )}
+                </TabbedModal>
 
-                {/* Modal Automações CRM & Tokens API */}
-                {modalAutomacao && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <h2 className="text-base font-semibold text-slate-900">
-                                        API de Automações do CRM (n8n / Make / Zapier)
-                                    </h2>
-                                    <p className="text-xs text-slate-500">
-                                        Envie o token <code>rj_crm_*</code> no cabeçalho <code>X-CRM-Token</code>.
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => setModalAutomacao(false)}
-                                    className="text-slate-400 hover:text-slate-700"
-                                >
-                                    ✕
-                                </button>
-                            </div>
-
-                            <form onSubmit={handleCriarToken} className="mt-4 flex flex-wrap gap-2">
+                {/* Modal Automações CRM & Tokens API com Abas */}
+                <TabbedModal
+                    open={modalAutomacao}
+                    onClose={() => setModalAutomacao(false)}
+                    title="API de Automações do CRM (n8n / Make / Zapier)"
+                    subtitle="Envie o token rj_crm_* no cabeçalho X-CRM-Token."
+                    maxWidthClass="max-w-2xl"
+                    tabs={[
+                        { id: 'tokens', label: 'Tokens de Automação', badge: crmTokens.length },
+                        { id: 'docs', label: 'Endpoints & cURL' },
+                    ]}
+                    activeTab={abaAutomacao}
+                    onTabChange={(id) => setAbaAutomacao(id as 'tokens' | 'docs')}
+                >
+                    {abaAutomacao === 'tokens' && (
+                        <div className="space-y-4">
+                            <form onSubmit={handleCriarToken} className="flex flex-wrap gap-2">
                                 <input
                                     type="text"
                                     value={nomeToken}
                                     onChange={(e) => setNomeToken(e.target.value)}
                                     placeholder="Nome da integração (ex: n8n WhatsApp)"
-                                    className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                    className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"
                                 />
                                 <button
                                     type="submit"
@@ -1338,7 +1319,7 @@ export default function Leads({
                                 </button>
                             </form>
 
-                            <div className="mt-4 rounded-xl border border-slate-200">
+                            <div className="rounded-xl border border-slate-200">
                                 <div className="border-b border-slate-100 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600">
                                     Tokens de Automação ({crmTokens.length})
                                 </div>
@@ -1373,8 +1354,12 @@ export default function Leads({
                                     </ul>
                                 )}
                             </div>
+                        </div>
+                    )}
 
-                            <div className="mt-4 space-y-1.5 font-mono text-[11px] text-slate-700">
+                    {abaAutomacao === 'docs' && (
+                        <div className="space-y-4">
+                            <div className="space-y-1.5 font-mono text-[11px] text-slate-700">
                                 <div className="rounded-lg bg-slate-50 px-3 py-1.5">
                                     <strong className="text-emerald-700">POST</strong> {originUrl}/v1/crm/leads
                                 </div>
@@ -1390,7 +1375,7 @@ export default function Leads({
                                 </div>
                             </div>
 
-                            <div className="mt-4">
+                            <div>
                                 <div className="flex items-center justify-between">
                                     <p className="text-xs font-semibold text-slate-900">Exemplo cURL</p>
                                     <button
@@ -1406,8 +1391,8 @@ export default function Leads({
                                 </pre>
                             </div>
                         </div>
-                    </div>
-                )}
+                    )}
+                </TabbedModal>
             </AdminLayout>
         </>
     );

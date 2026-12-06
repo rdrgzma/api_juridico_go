@@ -124,11 +124,12 @@ func Show(r *web.Request) *web.Response {
 	_ = json.Unmarshal([]byte(calculo.ResultadoJSON), &resultado)
 
 	return inertia.Render("Public/LaudoImprimir", inertia.Props{
-		"calculo":       calculo,
-		"urlValidacao":  urlValidacao,
-		"qrCodeDataUri": qrcode.RenderDataURI(urlValidacao, 160),
-		"requisicao":    requisicao,
-		"resultado":     resultado,
+		"calculo":              calculo,
+		"urlValidacao":         urlValidacao,
+		"qrCodeDataUri":        qrcode.RenderDataURI(urlValidacao, 160),
+		"requisicao":           requisicao,
+		"resultado":            resultado,
+		"dataEmissaoFormatada": actions.FormatarDataHoraAdmin(r, calculo.CreatedAt),
 	})
 }
 

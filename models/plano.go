@@ -19,6 +19,7 @@ type PlanoConfig struct {
 	AgendaMultiplosColaboradores bool                   `json:"agenda_multiplos_colaboradores"`
 	IncluiCadastrosJuridicos     bool                   `json:"inclui_cadastros_juridicos"`
 	IncluiGED                    bool                   `json:"inclui_ged"`
+	IncluiFaturamentoCliente     bool                   `json:"inclui_faturamento_cliente"`
 	Ativo                        bool                   `json:"ativo"`
 	Ordem                        int64                  `json:"ordem" db:",default"`
 	CreatedAt                    time.Time              `json:"created_at"`

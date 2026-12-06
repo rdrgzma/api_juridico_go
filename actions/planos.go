@@ -80,6 +80,7 @@ func EnsureDefaultPlanos(ctx context.Context) error {
 			AgendaMultiplosColaboradores: false,
 			IncluiCadastrosJuridicos:     true,
 			IncluiGED:                    true,
+			IncluiFaturamentoCliente:     true,
 			Ativo:                        true,
 			Ordem:                        2,
 		},
@@ -99,6 +100,7 @@ func EnsureDefaultPlanos(ctx context.Context) error {
 			AgendaMultiplosColaboradores: true,
 			IncluiCadastrosJuridicos:     true,
 			IncluiGED:                    true,
+			IncluiFaturamentoCliente:     true,
 			Ativo:                        true,
 			Ordem:                        3,
 		},
@@ -162,13 +164,13 @@ func TransferirClientesDePlano(
 				SET plano = ?, valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
 				    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
-				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?,
+				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?,
 				    perfil = ?, updated_at = ?
 				WHERE plano = ?
 			`, destino.Slug, destino.ValorMensalCentavos, destino.LimiteMensal, destino.LimitePorMinuto,
 				destino.IncluiRelatorios, destino.LimiteRelatoriosMes, destino.PeriodicidadeRelatorioPadrao,
 				destino.IncluiEquipeWhitelabel, destino.IncluiAgenda, destino.AgendaMultiplosColaboradores,
-				destino.IncluiCadastrosJuridicos, destino.IncluiGED,
+				destino.IncluiCadastrosJuridicos, destino.IncluiGED, destino.IncluiFaturamentoCliente,
 				destino.PerfilPadrao, now, origemSlug)
 		case sincronizarLimites:
 			res, err = db.Exec(txCtx, `
@@ -176,13 +178,13 @@ func TransferirClientesDePlano(
 				SET plano = ?, valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
 				    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
-				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?,
+				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?,
 				    updated_at = ?
 				WHERE plano = ?
 			`, destino.Slug, destino.ValorMensalCentavos, destino.LimiteMensal, destino.LimitePorMinuto,
 				destino.IncluiRelatorios, destino.LimiteRelatoriosMes, destino.PeriodicidadeRelatorioPadrao,
 				destino.IncluiEquipeWhitelabel, destino.IncluiAgenda, destino.AgendaMultiplosColaboradores,
-				destino.IncluiCadastrosJuridicos, destino.IncluiGED,
+				destino.IncluiCadastrosJuridicos, destino.IncluiGED, destino.IncluiFaturamentoCliente,
 				now, origemSlug)
 		case sincronizarPerfil:
 			res, err = db.Exec(txCtx, `
@@ -228,6 +230,7 @@ func TransferirClienteParaPlano(
 		cliente.AgendaMultiplosColaboradores = destino.AgendaMultiplosColaboradores
 		cliente.CadastrosJuridicosHabilitado = destino.IncluiCadastrosJuridicos
 		cliente.GedHabilitado = destino.IncluiGED
+		cliente.FaturamentoClienteHabilitado = destino.IncluiFaturamentoCliente
 		if destino.PeriodicidadeRelatorioPadrao != "" {
 			cliente.RelatorioPeriodicidade = destino.PeriodicidadeRelatorioPadrao
 		}

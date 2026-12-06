@@ -1,5 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { useMemo, useState, type FormEvent } from 'react';
+import TabbedModal from '../../components/TabbedModal';
 import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
 
@@ -107,6 +108,8 @@ export default function Agenda({
     oauthDisponivel,
 }: Props) {
     const [modalOpen, setModalOpen] = useState(false);
+    const [abaModal, setAbaModal] = useState<'compromisso' | 'detalhes'>('compromisso');
+    const [erroAgenda, setErroAgenda] = useState<string | null>(null);
     const [editId, setEditId] = useState<number | null>(null);
     const [viewMode, setViewMode] = useState<'mensal' | 'semanal' | 'diaria' | 'lista'>('mensal');
     const [cursorDate, setCursorDate] = useState<Date>(() => new Date());
@@ -158,6 +161,8 @@ export default function Agenda({
 
     function openNew(presetDate?: Date, presetHour = 9) {
         setEditId(null);
+        setErroAgenda(null);
+        setAbaModal('compromisso');
         let inicioStr = '';
         if (presetDate) {
             const pad = (n: number) => String(n).padStart(2, '0');
@@ -257,6 +262,8 @@ export default function Agenda({
 
     function openEdit(ev: AgendaEvento) {
         setEditId(ev.id);
+        setErroAgenda(null);
+        setAbaModal('compromisso');
         form.setData({
             titulo: ev.titulo,
             tipo: ev.tipo || 'audiencia',
@@ -273,6 +280,12 @@ export default function Agenda({
 
     function handleSubmit(e: FormEvent) {
         e.preventDefault();
+        if (!form.data.titulo.trim() || !form.data.inicio_em) {
+            setAbaModal('compromisso');
+            setErroAgenda('Informe o título e a data/hora de início do compromisso.');
+            return;
+        }
+        setErroAgenda(null);
         const payload = {
             ...form.data,
             responsavel_user_id: form.data.responsavel_user_id
@@ -931,142 +944,141 @@ export default function Agenda({
                     )}
                 </div>
 
-                {/* Modal Criar / Editar Compromisso */}
-                {modalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <form
-                            onSubmit={handleSubmit}
-                            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-                        >
-                            <h2 className="text-base font-semibold text-slate-900">
-                                {editId ? 'Editar Compromisso' : 'Novo Compromisso na Agenda'}
-                            </h2>
-                            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">Título *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={form.data.titulo}
-                                        onChange={(e) => form.setData('titulo', e.target.value)}
-                                        placeholder="Ex: Audiência de Conciliação"
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
+                {/* Modal Criar / Editar Compromisso com Abas */}
+                <TabbedModal
+                    open={modalOpen}
+                    onClose={() => setModalOpen(false)}
+                    title={editId ? 'Editar Compromisso' : 'Novo Compromisso na Agenda'}
+                    subtitle="Defina horário, responsável e dados do processo ou videoconferência."
+                    maxWidthClass="max-w-lg"
+                    tabs={[
+                        { id: 'compromisso', label: 'Compromisso & Horário' },
+                        { id: 'detalhes', label: 'Processo & Local' },
+                    ]}
+                    activeTab={abaModal}
+                    onTabChange={(id) => setAbaModal(id as 'compromisso' | 'detalhes')}
+                    onSubmit={handleSubmit}
+                    errorBanner={erroAgenda}
+                    submitLabel="Salvar na Agenda"
+                >
+                    {abaModal === 'compromisso' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">Título *</label>
+                                <input
+                                    type="text"
+                                    value={form.data.titulo}
+                                    onChange={(e) => {
+                                        form.setData('titulo', e.target.value);
+                                        if (erroAgenda) setErroAgenda(null);
+                                    }}
+                                    placeholder="Ex: Audiência de Conciliação"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Tipo</label>
+                                <select
+                                    value={form.data.tipo}
+                                    onChange={(e) => form.setData('tipo', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                >
+                                    <option value="audiencia">Audiência</option>
+                                    <option value="prazo">Prazo</option>
+                                    <option value="reuniao">Reunião</option>
+                                    <option value="diligencia">Diligência</option>
+                                    <option value="outro">Outro</option>
+                                </select>
+                            </div>
+                            {multiColaboradores && colaboradores.length > 0 && (
                                 <div>
-                                    <label className="block text-xs font-medium text-slate-700">Tipo</label>
+                                    <label className="block text-xs font-medium text-slate-700">
+                                        Agenda do Colaborador
+                                    </label>
                                     <select
-                                        value={form.data.tipo}
-                                        onChange={(e) => form.setData('tipo', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                        value={form.data.responsavel_user_id}
+                                        onChange={(e) => form.setData('responsavel_user_id', e.target.value)}
+                                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                                     >
-                                        <option value="audiencia">Audiência</option>
-                                        <option value="prazo">Prazo</option>
-                                        <option value="reuniao">Reunião</option>
-                                        <option value="diligencia">Diligência</option>
-                                        <option value="outro">Outro</option>
+                                        <option value="">Agenda Geral do Escritório</option>
+                                        {colaboradores.map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.name}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
-                                {multiColaboradores && colaboradores.length > 0 && (
-                                    <div>
-                                        <label className="block text-xs font-medium text-slate-700">
-                                            Agenda do Colaborador
-                                        </label>
-                                        <select
-                                            value={form.data.responsavel_user_id}
-                                            onChange={(e) => form.setData('responsavel_user_id', e.target.value)}
-                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                        >
-                                            <option value="">Agenda Geral do Escritório</option>
-                                            {colaboradores.map((c) => (
-                                                <option key={c.id} value={c.id}>
-                                                    {c.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                )}
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Início *</label>
-                                    <input
-                                        type="datetime-local"
-                                        required
-                                        value={form.data.inicio_em}
-                                        onChange={(e) => form.setData('inicio_em', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Término</label>
-                                    <input
-                                        type="datetime-local"
-                                        value={form.data.fim_em}
-                                        onChange={(e) => form.setData('fim_em', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Processo CNJ
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={form.data.numero_processo}
-                                        onChange={(e) => form.setData('numero_processo', e.target.value)}
-                                        placeholder="0000000-00.0000.0.00.0000"
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Tribunal</label>
-                                    <input
-                                        type="text"
-                                        value={form.data.tribunal}
-                                        onChange={(e) => form.setData('tribunal', e.target.value)}
-                                        placeholder="Ex: TJSP"
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Local ou Link da Videoconferência
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={form.data.local_ou_link}
-                                        onChange={(e) => form.setData('local_ou_link', e.target.value)}
-                                        placeholder="Fórum / Sala Teams / Google Meet"
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">Descrição</label>
-                                    <textarea
-                                        rows={3}
-                                        value={form.data.descricao}
-                                        onChange={(e) => form.setData('descricao', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
+                            )}
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Início *</label>
+                                <input
+                                    type="datetime-local"
+                                    value={form.data.inicio_em}
+                                    onChange={(e) => {
+                                        form.setData('inicio_em', e.target.value);
+                                        if (erroAgenda) setErroAgenda(null);
+                                    }}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
                             </div>
-                            <div className="mt-5 flex justify-end gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setModalOpen(false)}
-                                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                                >
-                                    Salvar na Agenda
-                                </button>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Término</label>
+                                <input
+                                    type="datetime-local"
+                                    value={form.data.fim_em}
+                                    onChange={(e) => form.setData('fim_em', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
                             </div>
-                        </form>
-                    </div>
-                )}
+                        </div>
+                    )}
+
+                    {abaModal === 'detalhes' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Processo CNJ</label>
+                                <input
+                                    type="text"
+                                    value={form.data.numero_processo}
+                                    onChange={(e) => form.setData('numero_processo', e.target.value)}
+                                    placeholder="0000000-00.0000.0.00.0000"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Tribunal</label>
+                                <input
+                                    type="text"
+                                    value={form.data.tribunal}
+                                    onChange={(e) => form.setData('tribunal', e.target.value)}
+                                    placeholder="Ex: TJSP"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Local ou Link da Videoconferência
+                                </label>
+                                <input
+                                    type="text"
+                                    value={form.data.local_ou_link}
+                                    onChange={(e) => form.setData('local_ou_link', e.target.value)}
+                                    placeholder="Fórum / Sala Teams / Google Meet"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">Descrição</label>
+                                <textarea
+                                    rows={3}
+                                    value={form.data.descricao}
+                                    onChange={(e) => form.setData('descricao', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                        </div>
+                    )}
+                </TabbedModal>
             </PortalLayout>
         </>
     );

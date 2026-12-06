@@ -112,19 +112,50 @@ func GerarCobrancaAsaas(
 	vencimento time.Time,
 	descricao string,
 ) (GatewayChargeResult, error) {
+	return GerarCobrancaAsaasDetalhada(ctx, cfg, cliente, valorCentavos, vencimento, descricao, "UNDEFINED", "")
+}
+
+func GerarCobrancaAsaasDetalhada(
+	ctx context.Context,
+	cfg models.ConfiguracaoBilling,
+	cliente *models.Cliente,
+	valorCentavos int64,
+	vencimento time.Time,
+	descricao string,
+	billingType string,
+	cpfCnpj string,
+) (GatewayChargeResult, error) {
 	if strings.TrimSpace(cfg.AsaasAPIKey) == "" {
 		return GatewayChargeResult{}, fmt.Errorf("chave Asaas não configurada")
 	}
+
+	bType := strings.ToUpper(strings.TrimSpace(billingType))
+	switch bType {
+	case "PIX", "BOLETO", "CREDIT_CARD":
+	default:
+		bType = "UNDEFINED"
+	}
+
+	digitsDoc := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, cpfCnpj)
 
 	base := asaasBaseURL(cfg.AsaasAmbiente)
 	httpClient := &http.Client{Timeout: 15 * time.Second}
 
 	customerID := strings.TrimSpace(cliente.BillingCustomerID)
 	if customerID == "" {
-		custPayload, _ := json.Marshal(map[string]any{
+		custMap := map[string]any{
 			"name":  cliente.Nome,
 			"email": cliente.Email,
-		})
+		}
+		if len(digitsDoc) == 11 || len(digitsDoc) == 14 {
+			custMap["cpfCnpj"] = digitsDoc
+		}
+		custPayload, _ := json.Marshal(custMap)
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/customers", bytes.NewReader(custPayload))
 		req.Header.Set("access_token", cfg.AsaasAPIKey)
 		req.Header.Set("Content-Type", "application/json")
@@ -132,12 +163,19 @@ func GerarCobrancaAsaas(
 		if err != nil {
 			return GatewayChargeResult{}, err
 		}
-		var custResp struct {
-			ID string `json:"id"`
-		}
-		_ = json.NewDecoder(resp.Body).Decode(&custResp)
+		rawCust, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		resp.Body.Close()
+		var custResp struct {
+			ID     string `json:"id"`
+			Errors []struct {
+				Description string `json:"description"`
+			} `json:"errors"`
+		}
+		_ = json.Unmarshal(rawCust, &custResp)
 		if custResp.ID == "" {
+			if len(custResp.Errors) > 0 && custResp.Errors[0].Description != "" {
+				return GatewayChargeResult{}, fmt.Errorf("Asaas: %s", custResp.Errors[0].Description)
+			}
 			return GatewayChargeResult{}, fmt.Errorf("falha ao criar cliente no Asaas (HTTP %d)", resp.StatusCode)
 		}
 		customerID = custResp.ID
@@ -148,7 +186,7 @@ func GerarCobrancaAsaas(
 
 	payPayload, _ := json.Marshal(map[string]any{
 		"customer":    customerID,
-		"billingType": "UNDEFINED",
+		"billingType": bType,
 		"value":       float64(valorCentavos) / 100.0,
 		"dueDate":     vencimento.Format("2006-01-02"),
 		"description": descricao,
@@ -160,21 +198,45 @@ func GerarCobrancaAsaas(
 	if err != nil {
 		return GatewayChargeResult{}, err
 	}
-	defer resp.Body.Close()
+	rawPay, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	resp.Body.Close()
 
 	var payResp struct {
 		ID          string `json:"id"`
 		InvoiceURL  string `json:"invoiceUrl"`
 		BankSlipURL string `json:"bankSlipUrl"`
+		Errors      []struct {
+			Description string `json:"description"`
+		} `json:"errors"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&payResp); err != nil || payResp.ID == "" {
+	if err := json.Unmarshal(rawPay, &payResp); err != nil || payResp.ID == "" {
+		if len(payResp.Errors) > 0 && payResp.Errors[0].Description != "" {
+			return GatewayChargeResult{}, fmt.Errorf("Asaas: %s", payResp.Errors[0].Description)
+		}
 		return GatewayChargeResult{}, fmt.Errorf("falha ao criar cobrança no Asaas (HTTP %d)", resp.StatusCode)
 	}
 
+	pixCopiaCola := ""
+	if bType == "PIX" || bType == "UNDEFINED" {
+		pixReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/payments/"+payResp.ID+"/pixQrCode", nil)
+		pixReq.Header.Set("access_token", cfg.AsaasAPIKey)
+		if pixResp, pErr := httpClient.Do(pixReq); pErr == nil {
+			if pixResp.StatusCode >= 200 && pixResp.StatusCode < 300 {
+				var qr struct {
+					Payload string `json:"payload"`
+				}
+				_ = json.NewDecoder(io.LimitReader(pixResp.Body, 8192)).Decode(&qr)
+				pixCopiaCola = strings.TrimSpace(qr.Payload)
+			}
+			pixResp.Body.Close()
+		}
+	}
+
 	return GatewayChargeResult{
-		ExternalID: payResp.ID,
-		InvoiceURL: payResp.InvoiceURL,
-		BoletoURL:  payResp.BankSlipURL,
+		ExternalID:   payResp.ID,
+		InvoiceURL:   payResp.InvoiceURL,
+		BoletoURL:    payResp.BankSlipURL,
+		PixCopiaCola: pixCopiaCola,
 	}, nil
 }
 

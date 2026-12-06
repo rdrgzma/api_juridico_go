@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useMemo, useState, type FormEvent } from 'react';
+import TabbedModal from '../../components/TabbedModal';
 import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import AdminLayout from '../../layouts/AdminLayout';
 import { formatBRL } from '../../lib/csrf';
@@ -53,6 +54,7 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 
 export default function Financeiro({ faturas, clientes, resumo }: Props) {
     const [modalOpen, setModalOpen] = useState(false);
+    const [abaModal, setAbaModal] = useState<'cliente' | 'gateway'>('cliente');
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
     const [providerFilter, setProviderFilter] = useState('');
@@ -296,104 +298,127 @@ export default function Financeiro({ faturas, clientes, resumo }: Props) {
                     </div>
                 </div>
 
-                {/* Modal Nova Fatura */}
-                {modalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <form
-                            onSubmit={handleCreate}
-                            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-                        >
-                            <h2 className="text-base font-semibold text-slate-900">Gerar Nova Fatura / Cobrança</h2>
-                            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">Cliente *</label>
-                                    <select
-                                        value={form.data.cliente_id}
-                                        onChange={(e) => handleSelectCliente(Number(e.target.value))}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    >
-                                        {clientes.map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.nome} ({c.email}) — {formatBRL(c.valor_mensal_centavos / 100)}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Gateway</label>
-                                    <select
-                                        value={form.data.provider}
-                                        onChange={(e) => form.setData('provider', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    >
-                                        <option value="asaas">Asaas (PIX / Boleto / Cartão)</option>
-                                        <option value="stripe">Stripe Checkout</option>
-                                        <option value="manual">Manual / Offline</option>
-                                    </select>
-                                </div>
+                {/* Modal Nova Fatura com Abas */}
+                <TabbedModal
+                    open={modalOpen}
+                    onClose={() => setModalOpen(false)}
+                    title="Gerar Nova Fatura / Cobrança"
+                    subtitle="Selecione o cliente, ajuste o valor e escolha o gateway de cobrança."
+                    maxWidthClass="max-w-lg"
+                    tabs={[
+                        { id: 'cliente', label: 'Cliente & Valor' },
+                        { id: 'gateway', label: 'Gateway & Vencimento' },
+                    ]}
+                    activeTab={abaModal}
+                    onTabChange={(id) => setAbaModal(id as 'cliente' | 'gateway')}
+                    onSubmit={handleCreate}
+                    processing={form.processing}
+                    submitLabel="Emitir Fatura"
+                    submitProcessingLabel="Emitindo..."
+                >
+                    {abaModal === 'cliente' && (
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Cliente *</label>
+                                <select
+                                    value={form.data.cliente_id}
+                                    onChange={(e) => handleSelectCliente(Number(e.target.value))}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                >
+                                    {clientes.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.nome} ({c.email}) — {formatBRL(c.valor_mensal_centavos / 100)}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <div>
                                     <label className="block text-xs font-medium text-slate-700">
-                                        Valor (centavos)
+                                        Valor (centavos) *
                                     </label>
                                     <input
                                         type="number"
                                         min={100}
-                                        required
                                         value={form.data.valor_centavos}
-                                        onChange={(e) => form.setData('valor_centavos', Number(e.target.value))}
+                                        onChange={(e) =>
+                                            form.setData('valor_centavos', Number(e.target.value) || 0)
+                                        }
                                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-medium text-slate-700">Competência</label>
-                                    <input
-                                        type="month"
-                                        value={form.data.competencia}
-                                        onChange={(e) => form.setData('competencia', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Vencimento</label>
-                                    <input
-                                        type="date"
-                                        value={form.data.vencimento_em}
-                                        onChange={(e) => form.setData('vencimento_em', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div className="sm:col-span-2">
                                     <label className="block text-xs font-medium text-slate-700">
-                                        Descrição (opcional)
+                                        Valor (Reais)
                                     </label>
                                     <input
-                                        type="text"
-                                        value={form.data.descricao}
-                                        onChange={(e) => form.setData('descricao', e.target.value)}
-                                        placeholder="Assinatura mensal Robô Jurídico"
+                                        type="number"
+                                        min={1}
+                                        step="0.01"
+                                        value={(form.data.valor_centavos / 100).toFixed(2)}
+                                        onChange={(e) => {
+                                            const v = Number(e.target.value);
+                                            if (!Number.isNaN(v) && v >= 0) {
+                                                form.setData('valor_centavos', Math.round(v * 100));
+                                            }
+                                        }}
                                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                                     />
+                                    <p className="mt-1 text-[11px] text-emerald-700">
+                                        Total: {formatBRL(form.data.valor_centavos / 100)}
+                                    </p>
                                 </div>
                             </div>
-                            <div className="mt-5 flex justify-end gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setModalOpen(false)}
-                                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        </div>
+                    )}
+
+                    {abaModal === 'gateway' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">Gateway</label>
+                                <select
+                                    value={form.data.provider}
+                                    onChange={(e) => form.setData('provider', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                                 >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={form.processing}
-                                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                                >
-                                    Emitir Fatura
-                                </button>
+                                    <option value="asaas">Asaas (PIX / Boleto / Cartão)</option>
+                                    <option value="stripe">Stripe Checkout</option>
+                                    <option value="manual">Manual / Offline</option>
+                                </select>
                             </div>
-                        </form>
-                    </div>
-                )}
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Competência</label>
+                                <input
+                                    type="month"
+                                    value={form.data.competencia}
+                                    onChange={(e) => form.setData('competencia', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Vencimento</label>
+                                <input
+                                    type="date"
+                                    value={form.data.vencimento_em}
+                                    onChange={(e) => form.setData('vencimento_em', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Descrição (opcional)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={form.data.descricao}
+                                    onChange={(e) => form.setData('descricao', e.target.value)}
+                                    placeholder="Assinatura mensal Robô Jurídico"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                        </div>
+                    )}
+                </TabbedModal>
             </AdminLayout>
         </>
     );

@@ -145,6 +145,7 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return apierr.JSON(r, http.StatusInternalServerError, "erro_interno", "Erro ao ler conteúdo do relatório.")
 	}
+	snap.GeradoEmFormatado = actions.FormatarDataHoraAdmin(r, record.GeradoEm)
 
 	return web.JSON(map[string]any{
 		"ok":        true,
@@ -175,8 +176,9 @@ func PDF(r *web.Request) *web.Response {
 	if err != nil {
 		return apierr.JSON(r, http.StatusInternalServerError, "erro_interno", "Erro ao ler conteúdo do relatório.")
 	}
+	snap.GeradoEmFormatado = actions.FormatarDataHoraAdmin(r, record.GeradoEm)
 
-	pdfBytes := actions.RenderRelatorioPDF(record, snap)
+	pdfBytes := actions.RenderRelatorioPDF(r, record, snap)
 	filename := fmt.Sprintf("relatorio-processos-%s.pdf", record.UUID[:8])
 
 	return web.Attachment(filename, bytes.NewReader(pdfBytes)).

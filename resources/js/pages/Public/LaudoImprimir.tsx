@@ -7,9 +7,10 @@ interface Props {
     urlValidacao: string;
     qrCodeDataUri: string;
     resultado: CalculoJudicialResponse;
+    dataEmissaoFormatada?: string;
 }
 
-export default function LaudoImprimir({ calculo, urlValidacao, qrCodeDataUri, resultado }: Props) {
+export default function LaudoImprimir({ calculo, urlValidacao, qrCodeDataUri, resultado, dataEmissaoFormatada }: Props) {
     const itens = resultado?.itens_liquidados ?? resultado?.itens ?? [];
     const resumo = resultado?.resumo;
 
@@ -77,6 +78,12 @@ export default function LaudoImprimir({ calculo, urlValidacao, qrCodeDataUri, re
                                     <span className="font-semibold text-slate-900">Data-Base de Atualização:</span>{' '}
                                     {formatDateBR(calculo.data_atualizacao)}
                                 </p>
+                                {dataEmissaoFormatada && (
+                                    <p>
+                                        <span className="font-semibold text-slate-900">Emitido em:</span>{' '}
+                                        {dataEmissaoFormatada}
+                                    </p>
+                                )}
                                 <p>
                                     <span className="font-semibold text-slate-900">Indexador Oficial:</span>{' '}
                                     {calculo.indexador_codigo}{' '}

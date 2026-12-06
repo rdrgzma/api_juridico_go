@@ -1,5 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import TabbedModal from '../../components/TabbedModal';
 import AdminLayout from '../../layouts/AdminLayout';
 import { formatBRL } from '../../lib/csrf';
 
@@ -23,6 +24,7 @@ interface PlanoRow {
     agenda_multiplos_colaboradores: boolean;
     inclui_cadastros_juridicos: boolean;
     inclui_ged: boolean;
+    inclui_faturamento_cliente: boolean;
     ativo: boolean;
     ordem: number;
     total_clientes: number;
@@ -70,6 +72,7 @@ export default function Planos({ planos }: Props) {
         agenda_multiplos_colaboradores: false,
         inclui_cadastros_juridicos: true,
         inclui_ged: true,
+        inclui_faturamento_cliente: true,
         ordem: planos.length + 1,
         ativo: true,
         aplicar_aos_clientes: false,
@@ -95,6 +98,7 @@ export default function Planos({ planos }: Props) {
             agenda_multiplos_colaboradores: false,
             inclui_cadastros_juridicos: true,
             inclui_ged: true,
+            inclui_faturamento_cliente: true,
             ordem: planos.length + 1,
             ativo: true,
             aplicar_aos_clientes: false,
@@ -122,6 +126,7 @@ export default function Planos({ planos }: Props) {
             agenda_multiplos_colaboradores: Boolean(p.agenda_multiplos_colaboradores),
             inclui_cadastros_juridicos: Boolean(p.inclui_cadastros_juridicos),
             inclui_ged: Boolean(p.inclui_ged),
+            inclui_faturamento_cliente: Boolean(p.inclui_faturamento_cliente),
             ordem: p.ordem,
             ativo: p.ativo,
             aplicar_aos_clientes: false,
@@ -331,6 +336,12 @@ export default function Planos({ planos }: Props) {
                                                     {p.inclui_ged ? 'Incluído' : 'Não incluído'}
                                                 </span>
                                             </p>
+                                            <p className="mt-0.5 text-[11px] font-medium text-slate-700">
+                                                Autoatendimento de Faturas:{' '}
+                                                <span className={p.inclui_faturamento_cliente ? 'text-emerald-700' : 'text-slate-400'}>
+                                                    {p.inclui_faturamento_cliente ? 'Incluído' : 'Não incluído'}
+                                                </span>
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
@@ -372,13 +383,14 @@ export default function Planos({ planos }: Props) {
                         form.data.inclui_agenda,
                         form.data.inclui_cadastros_juridicos,
                         form.data.inclui_ged,
+                        form.data.inclui_faturamento_cliente,
                     ].filter(Boolean).length;
 
                     const abas: { id: AbaModalPlano; label: string; badge?: string }[] = [
                         { id: 'cadastro', label: 'Cadastro' },
                         { id: 'valores', label: 'Valores' },
                         { id: 'limites', label: 'Limites' },
-                        { id: 'recursos', label: 'Recursos', badge: `${recursosAtivosCount}/5` },
+                        { id: 'recursos', label: 'Recursos', badge: `${recursosAtivosCount}/6` },
                     ];
 
                     return (
@@ -815,6 +827,23 @@ export default function Planos({ planos }: Props) {
                                                         Incluir GED (Gestão Eletrônica de Documentos — Clientes, Processos, Globais &amp; Privados)
                                                     </label>
                                                 </div>
+
+                                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                                    <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={form.data.inclui_faturamento_cliente}
+                                                            onChange={(e) =>
+                                                                form.setData(
+                                                                    'inclui_faturamento_cliente',
+                                                                    e.target.checked,
+                                                                )
+                                                            }
+                                                            className="rounded border-slate-300"
+                                                        />
+                                                        Permitir que o Cliente Gere e Pague Faturas no Portal (Asaas / Stripe)
+                                                    </label>
+                                                </div>
                                             </div>
                                         )}
                                     </div>
@@ -903,78 +932,68 @@ export default function Planos({ planos }: Props) {
                 })()}
 
                 {/* Modal Transferir Clientes em Lote */}
-                {transferOrigem && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-                            <h2 className="text-base font-semibold text-slate-900">
-                                Transferir Clientes de &ldquo;{transferOrigem.nome}&rdquo;
-                            </h2>
-                            <p className="mt-1 text-xs text-slate-500">
-                                Move todos os <strong>{transferOrigem.total_clientes}</strong> cliente(s) deste plano para outro plano cadastrado.
-                            </p>
-
-                            <form onSubmit={handleTransferir} className="mt-4 space-y-3">
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Plano de Destino *
-                                    </label>
-                                    <select
-                                        required
-                                        value={destinoId}
-                                        onChange={(e) => setDestinoId(Number(e.target.value))}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                                    >
-                                        {planos
-                                            .filter((x) => x.id !== transferOrigem.id)
-                                            .map((p) => (
-                                                <option key={p.id} value={p.id}>
-                                                    {p.nome} ({formatBRL(p.valor_mensal_centavos / 100)}/mês ·{' '}
-                                                    {p.limite_mensal.toLocaleString('pt-BR')} consultas)
-                                                </option>
-                                            ))}
-                                    </select>
-                                </div>
-
-                                <label className="flex items-center gap-2 text-xs text-slate-700">
-                                    <input
-                                        type="checkbox"
-                                        checked={sincLimites}
-                                        onChange={(e) => setSincLimites(e.target.checked)}
-                                        className="rounded border-slate-300"
-                                    />
-                                    Atualizar valor mensal, cota mensal e rate limit para o plano destino
+                <TabbedModal
+                    open={Boolean(transferOrigem)}
+                    onClose={() => setTransferOrigem(null)}
+                    title={transferOrigem ? `Transferir Clientes de “${transferOrigem.nome}”` : 'Transferir Clientes'}
+                    subtitle={
+                        transferOrigem
+                            ? `Move todos os ${transferOrigem.total_clientes} cliente(s) deste plano para outro plano cadastrado.`
+                            : undefined
+                    }
+                    maxWidthClass="max-w-md"
+                    onSubmit={handleTransferir}
+                    processing={transferindo}
+                    submitDisabled={!destinoId}
+                    submitLabel="Confirmar Transferência"
+                    submitProcessingLabel="Transferindo..."
+                    submitTone="indigo"
+                >
+                    {transferOrigem && (
+                        <div className="space-y-3">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Plano de Destino *
                                 </label>
+                                <select
+                                    required
+                                    value={destinoId}
+                                    onChange={(e) => setDestinoId(Number(e.target.value))}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                                >
+                                    {planos
+                                        .filter((x) => x.id !== transferOrigem.id)
+                                        .map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                                {p.nome} ({formatBRL(p.valor_mensal_centavos / 100)}/mês ·{' '}
+                                                {p.limite_mensal.toLocaleString('pt-BR')} consultas)
+                                            </option>
+                                        ))}
+                                </select>
+                            </div>
 
-                                <label className="flex items-center gap-2 text-xs text-slate-700">
-                                    <input
-                                        type="checkbox"
-                                        checked={sincPerfil}
-                                        onChange={(e) => setSincPerfil(e.target.checked)}
-                                        className="rounded border-slate-300"
-                                    />
-                                    Atualizar perfil de acesso (Web/API/Ambos) para o padrão do plano destino
-                                </label>
+                            <label className="flex items-center gap-2 text-xs text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    checked={sincLimites}
+                                    onChange={(e) => setSincLimites(e.target.checked)}
+                                    className="rounded border-slate-300"
+                                />
+                                Atualizar valor mensal, cota mensal, rate limit e recursos para o plano destino
+                            </label>
 
-                                <div className="mt-4 flex justify-end gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setTransferOrigem(null)}
-                                        className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
-                                    >
-                                        Cancelar
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={transferindo || !destinoId}
-                                        className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                                    >
-                                        {transferindo ? 'Transferindo...' : 'Confirmar Transferência'}
-                                    </button>
-                                </div>
-                            </form>
+                            <label className="flex items-center gap-2 text-xs text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    checked={sincPerfil}
+                                    onChange={(e) => setSincPerfil(e.target.checked)}
+                                    className="rounded border-slate-300"
+                                />
+                                Atualizar perfil de acesso (Web/API/Ambos) para o padrão do plano destino
+                            </label>
                         </div>
-                    </div>
-                )}
+                    )}
+                </TabbedModal>
             </AdminLayout>
         </>
     );

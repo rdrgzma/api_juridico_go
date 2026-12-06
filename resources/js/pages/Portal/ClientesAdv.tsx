@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useMemo, useState, type FormEvent } from 'react';
+import TabbedModal from '../../components/TabbedModal';
 import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
 
@@ -30,6 +31,8 @@ const TIPO_LABEL: Record<string, { label: string; cls: string }> = {
 
 export default function ClientesAdv({ clientesAdv }: Props) {
     const [modalOpen, setModalOpen] = useState(false);
+    const [abaModal, setAbaModal] = useState<'identificacao' | 'contato'>('identificacao');
+    const [erroValidacao, setErroValidacao] = useState<string | null>(null);
     const [editId, setEditId] = useState<number | null>(null);
     const [search, setSearch] = useState('');
     const [tipoFilter, setTipoFilter] = useState('');
@@ -67,6 +70,8 @@ export default function ClientesAdv({ clientesAdv }: Props) {
 
     function openNew() {
         setEditId(null);
+        setErroValidacao(null);
+        setAbaModal('identificacao');
         form.setData({
             nome: '',
             razao_social: '',
@@ -84,6 +89,8 @@ export default function ClientesAdv({ clientesAdv }: Props) {
 
     function openEdit(c: ClienteAdvRow) {
         setEditId(c.id);
+        setErroValidacao(null);
+        setAbaModal('identificacao');
         form.setData({
             nome: c.nome,
             razao_social: c.razao_social || '',
@@ -101,6 +108,12 @@ export default function ClientesAdv({ clientesAdv }: Props) {
 
     function handleSubmit(e: FormEvent) {
         e.preventDefault();
+        if (!form.data.nome.trim()) {
+            setAbaModal('identificacao');
+            setErroValidacao('Informe o nome completo ou principal do cliente.');
+            return;
+        }
+        setErroValidacao(null);
         if (editId) {
             form.put(`/portal/clientes-adv/${editId}`, {
                 onSuccess: () => setModalOpen(false),
@@ -245,141 +258,135 @@ export default function ClientesAdv({ clientesAdv }: Props) {
                     </div>
                 </div>
 
-                {modalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <form
-                            onSubmit={handleSubmit}
-                            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-                        >
-                            <h2 className="text-base font-semibold text-slate-900">
-                                {editId ? 'Editar Cliente do Escritório' : 'Novo Cliente do Escritório'}
-                            </h2>
-                            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Enquadramento (PF / PJ / Ambos)
-                                    </label>
-                                    <select
-                                        value={form.data.tipo_pessoa}
-                                        onChange={(e) =>
-                                            form.setData('tipo_pessoa', e.target.value as 'PF' | 'PJ' | 'AMBOS')
-                                        }
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    >
-                                        <option value="PF">Pessoa Física (CPF)</option>
-                                        <option value="PJ">Pessoa Jurídica (CNPJ)</option>
-                                        <option value="AMBOS">Pessoa Física e Jurídica (PF + PJ)</option>
-                                    </select>
-                                </div>
+                <TabbedModal
+                    open={modalOpen}
+                    onClose={() => setModalOpen(false)}
+                    title={editId ? 'Editar Cliente do Escritório' : 'Novo Cliente do Escritório'}
+                    subtitle="Suporta Pessoa Física, Jurídica ou ambos (PF + PJ) para vínculo automático."
+                    maxWidthClass="max-w-lg"
+                    tabs={[
+                        { id: 'identificacao', label: 'Identificação (PF/PJ)' },
+                        { id: 'contato', label: 'Contato & Notas' },
+                    ]}
+                    activeTab={abaModal}
+                    onTabChange={(id) => setAbaModal(id as 'identificacao' | 'contato')}
+                    onSubmit={handleSubmit}
+                    errorBanner={erroValidacao}
+                    processing={form.processing}
+                    submitLabel="Salvar Cliente"
+                    submitProcessingLabel="Salvando..."
+                >
+                    {abaModal === 'identificacao' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Enquadramento (PF / PJ / Ambos)
+                                </label>
+                                <select
+                                    value={form.data.tipo_pessoa}
+                                    onChange={(e) =>
+                                        form.setData('tipo_pessoa', e.target.value as 'PF' | 'PJ' | 'AMBOS')
+                                    }
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                >
+                                    <option value="PF">Pessoa Física (CPF)</option>
+                                    <option value="PJ">Pessoa Jurídica (CNPJ)</option>
+                                    <option value="AMBOS">Pessoa Física e Jurídica (PF + PJ)</option>
+                                </select>
+                            </div>
 
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Nome Completo / Principal *
+                                </label>
+                                <input
+                                    type="text"
+                                    value={form.data.nome}
+                                    onChange={(e) => {
+                                        form.setData('nome', e.target.value);
+                                        if (erroValidacao) setErroValidacao(null);
+                                    }}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+
+                            {showCNPJ && (
                                 <div className="sm:col-span-2">
                                     <label className="block text-xs font-medium text-slate-700">
-                                        Nome Completo / Principal *
+                                        Razão Social / Nome Empresarial (PJ)
                                     </label>
                                     <input
                                         type="text"
-                                        required
-                                        value={form.data.nome}
-                                        onChange={(e) => form.setData('nome', e.target.value)}
+                                        value={form.data.razao_social}
+                                        onChange={(e) => form.setData('razao_social', e.target.value)}
+                                        placeholder="Ex: Empresa ABC Ltda"
                                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                                     />
                                 </div>
+                            )}
 
-                                {showCNPJ && (
-                                    <div className="sm:col-span-2">
-                                        <label className="block text-xs font-medium text-slate-700">
-                                            Razão Social / Nome Empresarial (PJ)
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={form.data.razao_social}
-                                            onChange={(e) => form.setData('razao_social', e.target.value)}
-                                            placeholder="Ex: Empresa ABC Ltda"
-                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                        />
-                                    </div>
-                                )}
-
-                                {showCPF && (
-                                    <div className={showCNPJ ? '' : 'sm:col-span-2'}>
-                                        <label className="block text-xs font-medium text-slate-700">CPF (PF)</label>
-                                        <input
-                                            type="text"
-                                            value={form.data.cpf}
-                                            onChange={(e) => form.setData('cpf', e.target.value)}
-                                            placeholder="000.000.000-00"
-                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
-                                        />
-                                    </div>
-                                )}
-
-                                {showCNPJ && (
-                                    <div className={showCPF ? '' : 'sm:col-span-2'}>
-                                        <label className="block text-xs font-medium text-slate-700">
-                                            CNPJ (PJ)
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={form.data.cnpj}
-                                            onChange={(e) => form.setData('cnpj', e.target.value)}
-                                            placeholder="00.000.000/0001-00"
-                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
-                                        />
-                                    </div>
-                                )}
-
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">E-mail</label>
-                                    <input
-                                        type="email"
-                                        value={form.data.email}
-                                        onChange={(e) => form.setData('email', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Telefone / WhatsApp
-                                    </label>
+                            {showCPF && (
+                                <div className={showCNPJ ? '' : 'sm:col-span-2'}>
+                                    <label className="block text-xs font-medium text-slate-700">CPF (PF)</label>
                                     <input
                                         type="text"
-                                        value={form.data.telefone}
-                                        onChange={(e) => form.setData('telefone', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                        value={form.data.cpf}
+                                        onChange={(e) => form.setData('cpf', e.target.value)}
+                                        placeholder="000.000.000-00"
+                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
                                     />
                                 </div>
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">Observações</label>
-                                    <textarea
-                                        rows={2}
-                                        value={form.data.observacoes}
-                                        onChange={(e) => form.setData('observacoes', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            )}
+
+                            {showCNPJ && (
+                                <div className={showCPF ? '' : 'sm:col-span-2'}>
+                                    <label className="block text-xs font-medium text-slate-700">CNPJ (PJ)</label>
+                                    <input
+                                        type="text"
+                                        value={form.data.cnpj}
+                                        onChange={(e) => form.setData('cnpj', e.target.value)}
+                                        placeholder="00.000.000/0001-00"
+                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
                                     />
                                 </div>
+                            )}
+                        </div>
+                    )}
+
+                    {abaModal === 'contato' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">E-mail</label>
+                                <input
+                                    type="email"
+                                    value={form.data.email}
+                                    onChange={(e) => form.setData('email', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
                             </div>
-                            <div className="mt-5 flex justify-end gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setModalOpen(false)}
-                                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={form.processing}
-                                    className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                                >
-                                    {form.processing && (
-                                        <span className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                                    )}
-                                    <span>{form.processing ? 'Salvando...' : 'Salvar Cliente'}</span>
-                                </button>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Telefone / WhatsApp
+                                </label>
+                                <input
+                                    type="text"
+                                    value={form.data.telefone}
+                                    onChange={(e) => form.setData('telefone', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
                             </div>
-                        </form>
-                    </div>
-                )}
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">Observações</label>
+                                <textarea
+                                    rows={3}
+                                    value={form.data.observacoes}
+                                    onChange={(e) => form.setData('observacoes', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+                        </div>
+                    )}
+                </TabbedModal>
             </PortalLayout>
         </>
     );

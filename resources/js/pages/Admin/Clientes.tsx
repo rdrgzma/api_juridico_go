@@ -1,11 +1,13 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useMemo, useState, type FormEvent } from 'react';
+import TabbedModal from '../../components/TabbedModal';
 import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import AdminLayout from '../../layouts/AdminLayout';
 import { formatBRL } from '../../lib/csrf';
 
 type PerfilCliente = 'api' | 'web' | 'ambos';
 type PeriodicidadeRel = 'diario' | 'semanal' | 'quinzenal' | 'mensal' | 'sob_demanda';
+type AbaModalCliente = 'dados' | 'plano' | 'limites' | 'recursos';
 
 interface PlanoOption {
     id: number;
@@ -23,6 +25,7 @@ interface PlanoOption {
     agenda_multiplos_colaboradores: boolean;
     inclui_cadastros_juridicos: boolean;
     inclui_ged: boolean;
+    inclui_faturamento_cliente: boolean;
     ativo: boolean;
 }
 
@@ -45,6 +48,7 @@ interface ClienteRow {
     agenda_multiplos_colaboradores: boolean;
     cadastros_juridicos_habilitado: boolean;
     ged_habilitado: boolean;
+    faturamento_cliente_habilitado: boolean;
     ativo: boolean;
     observacoes: string | null;
     chaves_ativas: number;
@@ -81,6 +85,8 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
     const [termo, setTermo] = useState(busca);
     const [editandoId, setEditandoId] = useState<number | null>(null);
     const [modalAberto, setModalAberto] = useState(false);
+    const [abaModal, setAbaModal] = useState<AbaModalCliente>('dados');
+    const [erroValidacao, setErroValidacao] = useState<string | null>(null);
 
     const [transferCliente, setTransferCliente] = useState<ClienteRow | null>(null);
     const [transferSlug, setTransferSlug] = useState('');
@@ -117,6 +123,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         agenda_multiplos_colaboradores: false,
         inclui_cadastros_juridicos: false,
         inclui_ged: false,
+        inclui_faturamento_cliente: false,
     };
 
     const form = useForm({
@@ -137,6 +144,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         agenda_multiplos_colaboradores: Boolean(planoDefault.agenda_multiplos_colaboradores),
         cadastros_juridicos_habilitado: Boolean(planoDefault.inclui_cadastros_juridicos),
         ged_habilitado: Boolean(planoDefault.inclui_ged),
+        faturamento_cliente_habilitado: Boolean(planoDefault.inclui_faturamento_cliente),
         ativo: true,
         observacoes: '',
         senha_portal: '',
@@ -144,6 +152,8 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
 
     function abrirNovo() {
         setEditandoId(null);
+        setErroValidacao(null);
+        setAbaModal('dados');
         form.setData({
             nome: '',
             email: '',
@@ -162,6 +172,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             agenda_multiplos_colaboradores: Boolean(planoDefault.agenda_multiplos_colaboradores),
             cadastros_juridicos_habilitado: Boolean(planoDefault.inclui_cadastros_juridicos),
             ged_habilitado: Boolean(planoDefault.inclui_ged),
+            faturamento_cliente_habilitado: Boolean(planoDefault.inclui_faturamento_cliente),
             ativo: true,
             observacoes: '',
             senha_portal: '',
@@ -171,6 +182,8 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
 
     function abrirEditar(c: ClienteRow) {
         setEditandoId(c.id);
+        setErroValidacao(null);
+        setAbaModal('dados');
         form.setData({
             nome: c.nome,
             email: c.email,
@@ -189,6 +202,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             agenda_multiplos_colaboradores: Boolean(c.agenda_multiplos_colaboradores),
             cadastros_juridicos_habilitado: Boolean(c.cadastros_juridicos_habilitado),
             ged_habilitado: Boolean(c.ged_habilitado),
+            faturamento_cliente_habilitado: Boolean(c.faturamento_cliente_habilitado),
             ativo: c.ativo,
             observacoes: c.observacoes ?? '',
             senha_portal: '',
@@ -214,6 +228,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                 agenda_multiplos_colaboradores: Boolean(encontrado.agenda_multiplos_colaboradores),
                 cadastros_juridicos_habilitado: Boolean(encontrado.inclui_cadastros_juridicos),
                 ged_habilitado: Boolean(encontrado.inclui_ged),
+                faturamento_cliente_habilitado: Boolean(encontrado.inclui_faturamento_cliente),
             });
             return;
         }
@@ -222,6 +237,12 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
 
     function handleSalvar(e: FormEvent) {
         e.preventDefault();
+        if (!form.data.nome.trim() || !form.data.email.trim()) {
+            setAbaModal('dados');
+            setErroValidacao('Informe o Nome e o E-mail do cliente antes de salvar.');
+            return;
+        }
+        setErroValidacao(null);
         if (editandoId) {
             form.put(`/admin/clientes/${editandoId}`, {
                 onSuccess: () => setModalAberto(false),
@@ -484,140 +505,234 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                     </div>
                 </div>
 
-                {/* Modal Novo / Editar Cliente */}
-                {modalAberto && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-base font-semibold text-slate-900">
-                                    {editandoId ? 'Editar Cliente' : 'Novo Cliente'}
-                                </h2>
-                                <button
-                                    type="button"
-                                    onClick={() => setModalAberto(false)}
-                                    className="text-slate-400 hover:text-slate-700"
-                                >
-                                    ✕
-                                </button>
-                            </div>
+                {/* Modal Novo / Editar Cliente com Abas */}
+                {(() => {
+                    const recursosClienteCount = [
+                        form.data.relatorios_habilitados,
+                        form.data.equipe_whitelabel_habilitado,
+                        form.data.agenda_habilitada,
+                        form.data.cadastros_juridicos_habilitado,
+                        form.data.ged_habilitado,
+                        form.data.faturamento_cliente_habilitado,
+                    ].filter(Boolean).length;
 
-                            <form onSubmit={handleSalvar} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">Nome *</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={form.data.nome}
-                                        onChange={(e) => form.setData('nome', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">E-mail *</label>
-                                    <input
-                                        type="email"
-                                        required
-                                        value={form.data.email}
-                                        onChange={(e) => form.setData('email', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Empresa</label>
-                                    <input
-                                        type="text"
-                                        value={form.data.empresa}
-                                        onChange={(e) => form.setData('empresa', e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Plano</label>
-                                    <select
-                                        value={form.data.plano}
-                                        onChange={(e) => handleSelectPlano(e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                                    >
-                                        {planos.map((p) => (
-                                            <option key={p.slug} value={p.slug}>
-                                                {p.nome} ({formatBRL(p.valor_mensal_centavos / 100)}/mês)
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Perfil de Acesso *
-                                    </label>
-                                    <select
-                                        value={form.data.perfil}
-                                        onChange={(e) =>
-                                            form.setData('perfil', e.target.value as PerfilCliente)
-                                        }
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                                    >
-                                        <option value="api">Somente API (chaves e endpoints REST)</option>
-                                        <option value="web">Cliente Web (recursos no painel visual)</option>
-                                        <option value="ambos">Ambos (Web + API)</option>
-                                    </select>
-                                    <p className="mt-1 text-[11px] text-slate-500">
-                                        {PERFIL_META[form.data.perfil].hint}
-                                    </p>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Valor Mensal (centavos)
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        value={form.data.valor_mensal_centavos}
-                                        onChange={(e) =>
-                                            form.setData('valor_mensal_centavos', Number(e.target.value))
-                                        }
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Limite Mensal (consultas)
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        value={form.data.limite_mensal}
-                                        onChange={(e) => form.setData('limite_mensal', Number(e.target.value))}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Rate Limit (req/min)
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        value={form.data.limite_por_minuto}
-                                        onChange={(e) =>
-                                            form.setData('limite_por_minuto', Number(e.target.value))
-                                        }
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 sm:col-span-2">
-                                    <label className="flex items-center gap-2 text-xs font-semibold text-indigo-950">
+                    return (
+                        <TabbedModal
+                            open={modalAberto}
+                            onClose={() => setModalAberto(false)}
+                            title={editandoId ? `Editar Cliente — ${form.data.nome || 'Conta'}` : 'Novo Cliente'}
+                            subtitle="Gerencie dados cadastrais, assinatura, limites operacionais e módulos individuais."
+                            tabs={[
+                                { id: 'dados', label: 'Dados Gerais' },
+                                { id: 'plano', label: 'Plano & Perfil' },
+                                { id: 'limites', label: 'Limites' },
+                                { id: 'recursos', label: 'Recursos', badge: `${recursosClienteCount}/6` },
+                            ]}
+                            activeTab={abaModal}
+                            onTabChange={(id) => setAbaModal(id as AbaModalCliente)}
+                            onSubmit={handleSalvar}
+                            errorBanner={erroValidacao}
+                            processing={form.processing}
+                            submitLabel="Salvar Cliente"
+                            submitProcessingLabel="Salvando..."
+                        >
+                            {abaModal === 'dados' && (
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="sm:col-span-2">
+                                        <label className="block text-xs font-medium text-slate-700">Nome *</label>
                                         <input
-                                            type="checkbox"
-                                            checked={form.data.relatorios_habilitados}
-                                            onChange={(e) =>
-                                                form.setData('relatorios_habilitados', e.target.checked)
-                                            }
-                                            className="rounded border-indigo-300"
+                                            type="text"
+                                            value={form.data.nome}
+                                            onChange={(e) => {
+                                                form.setData('nome', e.target.value);
+                                                if (erroValidacao) setErroValidacao(null);
+                                            }}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                                         />
-                                        Habilitar Relatórios de Processos (PDF / JSON / Agendado)
-                                    </label>
-                                    {form.data.relatorios_habilitados && (
-                                        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">E-mail *</label>
+                                        <input
+                                            type="email"
+                                            value={form.data.email}
+                                            onChange={(e) => {
+                                                form.setData('email', e.target.value);
+                                                if (erroValidacao) setErroValidacao(null);
+                                            }}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">Empresa / Escritório</label>
+                                        <input
+                                            type="text"
+                                            value={form.data.empresa}
+                                            onChange={(e) => form.setData('empresa', e.target.value)}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className="block text-xs font-medium text-slate-700">
+                                            Senha do Portal (opcional — mín. 6 caracteres)
+                                        </label>
+                                        <input
+                                            type="password"
+                                            value={form.data.senha_portal}
+                                            onChange={(e) => form.setData('senha_portal', e.target.value)}
+                                            placeholder={
+                                                editandoId ? 'Deixe vazio para manter atual' : 'Criar acesso ao /portal'
+                                            }
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className="block text-xs font-medium text-slate-700">Observações</label>
+                                        <textarea
+                                            rows={2}
+                                            value={form.data.observacoes}
+                                            onChange={(e) => form.setData('observacoes', e.target.value)}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                                        />
+                                    </div>
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 sm:col-span-2">
+                                        <label className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.ativo}
+                                                onChange={(e) => form.setData('ativo', e.target.checked)}
+                                                className="rounded border-slate-300"
+                                            />
+                                            Cliente ativo (desmarque para suspender API e portal)
+                                        </label>
+                                    </div>
+                                </div>
+                            )}
+
+                            {abaModal === 'plano' && (
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">Plano</label>
+                                        <select
+                                            value={form.data.plano}
+                                            onChange={(e) => handleSelectPlano(e.target.value)}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                                        >
+                                            {planos.map((p) => (
+                                                <option key={p.slug} value={p.slug}>
+                                                    {p.nome} ({formatBRL(p.valor_mensal_centavos / 100)}/mês)
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">
+                                            Perfil de Acesso *
+                                        </label>
+                                        <select
+                                            value={form.data.perfil}
+                                            onChange={(e) =>
+                                                form.setData('perfil', e.target.value as PerfilCliente)
+                                            }
+                                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                                        >
+                                            <option value="api">Somente API (chaves e endpoints REST)</option>
+                                            <option value="web">Cliente Web (recursos no painel visual)</option>
+                                            <option value="ambos">Ambos (Web + API)</option>
+                                        </select>
+                                        <p className="mt-1 text-[11px] text-slate-500">
+                                            {PERFIL_META[form.data.perfil].hint}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">
+                                            Valor Mensal (centavos)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={form.data.valor_mensal_centavos}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'valor_mensal_centavos',
+                                                    Math.max(0, Number(e.target.value) || 0),
+                                                )
+                                            }
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">
+                                            Valor Mensal (Reais)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={(form.data.valor_mensal_centavos / 100).toFixed(2)}
+                                            onChange={(e) => {
+                                                const v = Number(e.target.value);
+                                                if (!Number.isNaN(v) && v >= 0) {
+                                                    form.setData('valor_mensal_centavos', Math.round(v * 100));
+                                                }
+                                            }}
+                                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                        />
+                                        <p className="mt-1 text-[11px] text-emerald-700">
+                                            Cobrança atual: {formatBRL(form.data.valor_mensal_centavos / 100)}/mês
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
+                            {abaModal === 'limites' && (
+                                <div className="space-y-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                        <div>
+                                            <label className="block text-xs font-medium text-slate-700">
+                                                Limite Mensal (consultas)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                value={form.data.limite_mensal}
+                                                onChange={(e) =>
+                                                    form.setData('limite_mensal', Number(e.target.value))
+                                                }
+                                                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-slate-700">
+                                                Rate Limit (req/min)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                value={form.data.limite_por_minuto}
+                                                onChange={(e) =>
+                                                    form.setData('limite_por_minuto', Number(e.target.value))
+                                                }
+                                                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="text-xs font-semibold text-indigo-950">
+                                                Franquia e Agendamento de Relatórios
+                                            </p>
+                                            {!form.data.relatorios_habilitados && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAbaModal('recursos')}
+                                                    className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700"
+                                                >
+                                                    Ativar em Recursos
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                                             <div>
                                                 <label className="block text-[11px] font-medium text-slate-700">
                                                     Relatórios / Mês
@@ -625,6 +740,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                 <input
                                                     type="number"
                                                     min="0"
+                                                    disabled={!form.data.relatorios_habilitados}
                                                     value={form.data.limite_relatorios_mes}
                                                     onChange={(e) =>
                                                         form.setData(
@@ -632,7 +748,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                             Number(e.target.value),
                                                         )
                                                     }
-                                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:bg-slate-100"
                                                 />
                                             </div>
                                             <div>
@@ -640,6 +756,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                     Periodicidade
                                                 </label>
                                                 <select
+                                                    disabled={!form.data.relatorios_habilitados}
                                                     value={form.data.relatorio_periodicidade}
                                                     onChange={(e) =>
                                                         form.setData(
@@ -647,7 +764,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                             e.target.value as PeriodicidadeRel,
                                                         )
                                                     }
-                                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:bg-slate-100"
                                                 >
                                                     <option value="diario">Diário</option>
                                                     <option value="semanal">Semanal</option>
@@ -662,195 +779,188 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                 </label>
                                                 <input
                                                     type="time"
+                                                    disabled={!form.data.relatorios_habilitados}
                                                     value={form.data.relatorio_horario}
                                                     onChange={(e) =>
                                                         form.setData('relatorio_horario', e.target.value)
                                                     }
-                                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:bg-slate-100"
                                                 />
                                             </div>
                                         </div>
-                                    )}
+                                    </div>
                                 </div>
-                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
-                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.data.equipe_whitelabel_habilitado}
-                                            onChange={(e) =>
-                                                form.setData('equipe_whitelabel_habilitado', e.target.checked)
-                                            }
-                                            className="rounded border-slate-300"
-                                        />
-                                        Habilitar Equipe (sub-contas) &amp; White-Label para este cliente
-                                    </label>
-                                </div>
-                                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
-                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.data.agenda_habilitada}
-                                            onChange={(e) => form.setData('agenda_habilitada', e.target.checked)}
-                                            className="rounded border-slate-300"
-                                        />
-                                        Habilitar Agenda Jurídica para este cliente
-                                    </label>
-                                    {form.data.agenda_habilitada && (
-                                        <label className="ml-5 flex items-center gap-2 text-xs text-slate-700">
+                            )}
+
+                            {abaModal === 'recursos' && (
+                                <div className="space-y-2.5">
+                                    <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-indigo-950">
                                             <input
                                                 type="checkbox"
-                                                checked={form.data.agenda_multiplos_colaboradores}
+                                                checked={form.data.relatorios_habilitados}
                                                 onChange={(e) =>
-                                                    form.setData('agenda_multiplos_colaboradores', e.target.checked)
+                                                    form.setData('relatorios_habilitados', e.target.checked)
+                                                }
+                                                className="rounded border-indigo-300"
+                                            />
+                                            Habilitar Relatórios de Processos (PDF / JSON / Agendado)
+                                        </label>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.equipe_whitelabel_habilitado}
+                                                onChange={(e) =>
+                                                    form.setData('equipe_whitelabel_habilitado', e.target.checked)
                                                 }
                                                 className="rounded border-slate-300"
                                             />
-                                            Várias agendas por colaborador (desmarcado = apenas 1 agenda na conta)
+                                            Habilitar Equipe (sub-contas) &amp; White-Label para este cliente
                                         </label>
-                                    )}
-                                </div>
-                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
-                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.data.cadastros_juridicos_habilitado}
-                                            onChange={(e) =>
-                                                form.setData('cadastros_juridicos_habilitado', e.target.checked)
-                                            }
-                                            className="rounded border-slate-300"
-                                        />
-                                        Habilitar Cadastros Jurídicos (Clientes do Escritório, Processos por CPF/CNPJ e Comentários)
-                                    </label>
-                                </div>
-                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
-                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.data.ged_habilitado}
-                                            onChange={(e) => form.setData('ged_habilitado', e.target.checked)}
-                                            className="rounded border-slate-300"
-                                        />
-                                        Habilitar GED (Gestão Eletrônica de Documentos para este cliente)
-                                    </label>
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Senha do Portal (opcional — mín. 6 caracteres)
-                                    </label>
-                                    <input
-                                        type="password"
-                                        value={form.data.senha_portal}
-                                        onChange={(e) => form.setData('senha_portal', e.target.value)}
-                                        placeholder={
-                                            editandoId ? 'Deixe vazio para manter atual' : 'Criar acesso ao /portal'
-                                        }
-                                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                                    />
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="flex items-center gap-2 text-xs text-slate-700">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.data.ativo}
-                                            onChange={(e) => form.setData('ativo', e.target.checked)}
-                                            className="rounded border-slate-300"
-                                        />
-                                        Cliente ativo (desmarque para suspender API e portal)
-                                    </label>
-                                </div>
+                                    </div>
 
-                                <div className="mt-2 flex justify-end gap-2 sm:col-span-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setModalAberto(false)}
-                                        className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
-                                    >
-                                        Cancelar
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={form.processing}
-                                        className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                                    >
-                                        {form.processing ? 'Salvando...' : 'Salvar Cliente'}
-                                    </button>
+                                    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.agenda_habilitada}
+                                                onChange={(e) =>
+                                                    form.setData('agenda_habilitada', e.target.checked)
+                                                }
+                                                className="rounded border-slate-300"
+                                            />
+                                            Habilitar Agenda Jurídica para este cliente
+                                        </label>
+                                        {form.data.agenda_habilitada && (
+                                            <label className="ml-6 flex items-center gap-2 text-xs text-slate-700">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={form.data.agenda_multiplos_colaboradores}
+                                                    onChange={(e) =>
+                                                        form.setData(
+                                                            'agenda_multiplos_colaboradores',
+                                                            e.target.checked,
+                                                        )
+                                                    }
+                                                    className="rounded border-slate-300"
+                                                />
+                                                Várias agendas por colaborador (desmarcado = apenas 1 agenda na conta)
+                                            </label>
+                                        )}
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.cadastros_juridicos_habilitado}
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        'cadastros_juridicos_habilitado',
+                                                        e.target.checked,
+                                                    )
+                                                }
+                                                className="rounded border-slate-300"
+                                            />
+                                            Habilitar Cadastros Jurídicos (Clientes do Escritório, Processos por CPF/CNPJ e Comentários)
+                                        </label>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.ged_habilitado}
+                                                onChange={(e) =>
+                                                    form.setData('ged_habilitado', e.target.checked)
+                                                }
+                                                className="rounded border-slate-300"
+                                            />
+                                            Habilitar GED (Gestão Eletrônica de Documentos para este cliente)
+                                        </label>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.faturamento_cliente_habilitado}
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        'faturamento_cliente_habilitado',
+                                                        e.target.checked,
+                                                    )
+                                                }
+                                                className="rounded border-slate-300"
+                                            />
+                                            Habilitar Autoatendimento de Faturas (Cliente pode gerar e pagar sua fatura no portal)
+                                        </label>
+                                    </div>
                                 </div>
-                            </form>
-                        </div>
-                    </div>
-                )}
+                            )}
+                        </TabbedModal>
+                    );
+                })()}
 
                 {/* Modal Transferir Plano Individual */}
-                {transferCliente && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-                            <h2 className="text-base font-semibold text-slate-900">
-                                Transferir Plano — {transferCliente.nome}
-                            </h2>
-                            <p className="mt-1 text-xs text-slate-500">
-                                Plano atual: <strong>{nomePlano(transferCliente.plano)}</strong>
-                            </p>
+                <TabbedModal
+                    open={Boolean(transferCliente)}
+                    onClose={() => setTransferCliente(null)}
+                    title={transferCliente ? `Transferir Plano — ${transferCliente.nome}` : 'Transferir Plano'}
+                    subtitle={
+                        transferCliente ? `Plano atual: ${nomePlano(transferCliente.plano)}` : undefined
+                    }
+                    maxWidthClass="max-w-md"
+                    onSubmit={handleTransferir}
+                    processing={transferindo}
+                    submitLabel="Confirmar Transferência"
+                    submitProcessingLabel="Transferindo..."
+                    submitTone="indigo"
+                >
+                    {transferCliente && (
+                        <div className="space-y-3">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Novo Plano *</label>
+                                <select
+                                    required
+                                    value={transferSlug}
+                                    onChange={(e) => setTransferSlug(e.target.value)}
+                                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                                >
+                                    {planos.map((p) => (
+                                        <option key={p.slug} value={p.slug}>
+                                            {p.nome} ({formatBRL(p.valor_mensal_centavos / 100)}/mês ·{' '}
+                                            {p.limite_mensal.toLocaleString('pt-BR')} consultas)
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
 
-                            <form onSubmit={handleTransferir} className="mt-4 space-y-3">
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Novo Plano *
-                                    </label>
-                                    <select
-                                        required
-                                        value={transferSlug}
-                                        onChange={(e) => setTransferSlug(e.target.value)}
-                                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                                    >
-                                        {planos.map((p) => (
-                                            <option key={p.slug} value={p.slug}>
-                                                {p.nome} ({formatBRL(p.valor_mensal_centavos / 100)}/mês ·{' '}
-                                                {p.limite_mensal.toLocaleString('pt-BR')} consultas)
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                            <label className="flex items-center gap-2 text-xs text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    checked={sincLimites}
+                                    onChange={(e) => setSincLimites(e.target.checked)}
+                                    className="rounded border-slate-300"
+                                />
+                                Aplicar valor mensal, cota mensal, rate limit e recursos do novo plano
+                            </label>
 
-                                <label className="flex items-center gap-2 text-xs text-slate-700">
-                                    <input
-                                        type="checkbox"
-                                        checked={sincLimites}
-                                        onChange={(e) => setSincLimites(e.target.checked)}
-                                        className="rounded border-slate-300"
-                                    />
-                                    Aplicar valor mensal, cota mensal e rate limit do novo plano
-                                </label>
-
-                                <label className="flex items-center gap-2 text-xs text-slate-700">
-                                    <input
-                                        type="checkbox"
-                                        checked={sincPerfil}
-                                        onChange={(e) => setSincPerfil(e.target.checked)}
-                                        className="rounded border-slate-300"
-                                    />
-                                    Aplicar perfil padrão (Web/API/Ambos) do novo plano
-                                </label>
-
-                                <div className="mt-4 flex justify-end gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setTransferCliente(null)}
-                                        className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
-                                    >
-                                        Cancelar
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={transferindo}
-                                        className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                                    >
-                                        {transferindo ? 'Transferindo...' : 'Confirmar Transferência'}
-                                    </button>
-                                </div>
-                            </form>
+                            <label className="flex items-center gap-2 text-xs text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    checked={sincPerfil}
+                                    onChange={(e) => setSincPerfil(e.target.checked)}
+                                    className="rounded border-slate-300"
+                                />
+                                Aplicar perfil padrão (Web/API/Ambos) do novo plano
+                            </label>
                         </div>
-                    </div>
-                )}
+                    )}
+                </TabbedModal>
             </AdminLayout>
         </>
     );

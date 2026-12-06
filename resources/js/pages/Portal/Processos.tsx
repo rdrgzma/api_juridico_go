@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useMemo, useState, type FormEvent } from 'react';
+import TabbedModal from '../../components/TabbedModal';
 import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
 import { csrfHeaders, formatBRL } from '../../lib/csrf';
@@ -64,6 +65,8 @@ const POLO_BADGE: Record<string, string> = {
 
 export default function Processos({ processos, clientesOpts }: Props) {
     const [modalOpen, setModalOpen] = useState(false);
+    const [abaModal, setAbaModal] = useState<'cnj' | 'vinculo' | 'detalhes'>('cnj');
+    const [erroModal, setErroModal] = useState<string | null>(null);
     const [search, setSearch] = useState('');
     const [faseFilter, setFaseFilter] = useState('');
     const [poloFilter, setPoloFilter] = useState('');
@@ -171,6 +174,12 @@ export default function Processos({ processos, clientesOpts }: Props) {
 
     function handleSubmit(e: FormEvent) {
         e.preventDefault();
+        if (!form.data.numero_cnj.trim()) {
+            setAbaModal('cnj');
+            setErroModal('Informe o número CNJ do processo antes de salvar.');
+            return;
+        }
+        setErroModal(null);
         setSaving(true);
         router.post(
             '/portal/processos',
@@ -377,237 +386,236 @@ export default function Processos({ processos, clientesOpts }: Props) {
                     </div>
                 </div>
 
-                {modalOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <form
-                            onSubmit={handleSubmit}
-                            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-                        >
-                            <h2 className="text-base font-semibold text-slate-900">Cadastrar Novo Processo</h2>
-                            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Número CNJ *
-                                    </label>
-                                    <div className="mt-1 flex gap-2">
-                                        <input
-                                            type="text"
-                                            required
-                                            value={form.data.numero_cnj}
-                                            onChange={(e) => form.setData('numero_cnj', e.target.value)}
-                                            placeholder="5058629-59.2026.4.04.7100"
-                                            className="flex-1 rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
-                                        />
-                                        <button
-                                            type="button"
-                                            disabled={prevLoading || !form.data.numero_cnj.trim()}
-                                            onClick={handlePreverCNJ}
-                                            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                                        >
-                                            {prevLoading && (
-                                                <span className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                                            )}
-                                            <span>{prevLoading ? 'Buscando...' : 'Buscar Partes'}</span>
-                                        </button>
-                                    </div>
-                                    {prevMsg && (
-                                        <p className="mt-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-[11px] text-indigo-800">
-                                            {prevMsg}
-                                        </p>
-                                    )}
-                                </div>
-
-                                {partesPreview.length > 0 && (
-                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
-                                        <p className="text-[11px] font-semibold text-slate-800">
-                                            Partes Detectadas — clique em quem é seu cliente:
-                                        </p>
-                                        <div className="mt-2 flex flex-wrap gap-1.5">
-                                            {partesPreview.map((pt, idx) => {
-                                                const active =
-                                                    (pt.cliente_existente_id &&
-                                                        String(form.data.cliente_advogado_id) ===
-                                                            String(pt.cliente_existente_id)) ||
-                                                    form.data.parte_nome_auto === pt.nome;
-                                                return (
-                                                    <button
-                                                        key={idx}
-                                                        type="button"
-                                                        onClick={() => selecionarPartePreview(pt)}
-                                                        className={`rounded-lg border px-2.5 py-1.5 text-left text-[11px] transition ${
-                                                            active
-                                                                ? 'border-indigo-500 bg-indigo-600 text-white'
-                                                                : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300'
-                                                        }`}
-                                                    >
-                                                        <span className="font-semibold">{pt.polo}:</span>{' '}
-                                                        {pt.nome}{' '}
-                                                        <span className="opacity-75">({pt.tipo_sugerido})</span>
-                                                        {pt.cliente_existente_id && ' ✓ Já cadastrado'}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                )}
-
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Cliente Cadastrado
-                                    </label>
-                                    <select
-                                        value={form.data.cliente_advogado_id}
+                <TabbedModal
+                    open={modalOpen}
+                    onClose={() => setModalOpen(false)}
+                    title="Cadastrar Novo Processo"
+                    subtitle="Busque partes pelo CNJ ou vincule manualmente por CPF/CNPJ e polo."
+                    maxWidthClass="max-w-2xl"
+                    tabs={[
+                        { id: 'cnj', label: 'CNJ & Partes', badge: partesPreview.length || undefined },
+                        { id: 'vinculo', label: 'Vínculo Cliente' },
+                        { id: 'detalhes', label: 'Detalhes & Sincronia' },
+                    ]}
+                    activeTab={abaModal}
+                    onTabChange={(id) => setAbaModal(id as 'cnj' | 'vinculo' | 'detalhes')}
+                    onSubmit={handleSubmit}
+                    errorBanner={erroModal}
+                    processing={saving}
+                    submitLabel="Salvar Processo"
+                    submitProcessingLabel="Salvando e sincronizando..."
+                >
+                    {abaModal === 'cnj' && (
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Número CNJ *</label>
+                                <div className="mt-1 flex flex-wrap gap-2">
+                                    <input
+                                        type="text"
+                                        value={form.data.numero_cnj}
                                         onChange={(e) => {
-                                            const idStr = e.target.value;
-                                            const opt = clientesOpts.find((c) => String(c.id) === idStr);
-                                            form.setData((prev) => ({
-                                                ...prev,
-                                                cliente_advogado_id: idStr,
-                                                parte_nome_auto: idStr ? '' : prev.parte_nome_auto,
-                                                vinculo_tipo:
-                                                    opt?.tipo_pessoa === 'PJ' ? 'PJ' : prev.vinculo_tipo,
-                                            }));
+                                            form.setData('numero_cnj', e.target.value);
+                                            if (erroModal) setErroModal(null);
                                         }}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    >
-                                        <option value="">Automático pelo CNJ ou CPF/CNPJ...</option>
-                                        {clientesOpts.map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.nome} ({c.tipo_pessoa || 'PF'})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Vincular como (PF ou PJ)
-                                    </label>
-                                    <select
-                                        value={form.data.vinculo_tipo}
-                                        onChange={(e) =>
-                                            form.setData('vinculo_tipo', e.target.value as 'PF' | 'PJ')
-                                        }
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    >
-                                        <option value="PF">Pessoa Física (CPF)</option>
-                                        <option value="PJ">Pessoa Jurídica (CNPJ)</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Polo do Cliente no Processo
-                                    </label>
-                                    <select
-                                        value={form.data.polo_cliente}
-                                        onChange={(e) => form.setData('polo_cliente', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    >
-                                        <option value="">Detectar automaticamente</option>
-                                        <option value="ATIVO">Polo Ativo (Autor / Exequente)</option>
-                                        <option value="PASSIVO">Polo Passivo (Réu / Executado)</option>
-                                        <option value="TERCEIRO">Terceiro / Interessado</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        CPF ou CNPJ para Vínculo
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={form.data.cpf_cnpj_vinculado}
-                                        onChange={(e) => form.setData('cpf_cnpj_vinculado', e.target.value)}
-                                        placeholder="Opcional — vincula automaticamente"
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                                        placeholder="5058629-59.2026.4.04.7100"
+                                        className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
                                     />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Fase</label>
-                                    <select
-                                        value={form.data.fase}
-                                        onChange={(e) => form.setData('fase', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                    <button
+                                        type="button"
+                                        disabled={prevLoading || !form.data.numero_cnj.trim()}
+                                        onClick={handlePreverCNJ}
+                                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                                     >
-                                        {Object.entries(FASE_LABEL).map(([v, l]) => (
-                                            <option key={v} value={v}>
-                                                {l}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        {prevLoading && (
+                                            <span className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                        )}
+                                        <span>{prevLoading ? 'Buscando...' : 'Buscar Partes'}</span>
+                                    </button>
                                 </div>
-
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Tribunal (editável)
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={form.data.tribunal}
-                                        onChange={(e) => form.setData('tribunal', e.target.value)}
-                                        placeholder="Auto pelo CNJ"
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Título / Ação (editável)
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={form.data.titulo}
-                                        onChange={(e) => form.setData('titulo', e.target.value)}
-                                        placeholder="Ex: Ação de Cobrança"
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-
-                                <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 sm:col-span-2">
-                                    <label className="flex items-center gap-2 text-xs font-medium text-indigo-900">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.data.sincronizar_agora}
-                                            onChange={(e) => form.setData('sincronizar_agora', e.target.checked)}
-                                            className="rounded border-indigo-300"
-                                        />
-                                        Sincronizar movimentações e partes (DataJud + DJEN) ao salvar
-                                    </label>
-                                    <label className="flex items-center gap-2 text-xs text-indigo-800">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.data.gerar_cliente_auto}
-                                            onChange={(e) => form.setData('gerar_cliente_auto', e.target.checked)}
-                                            className="rounded border-indigo-300"
-                                        />
-                                        Vincular a cliente existente ou gerar novo cliente com o nome da parte automaticamente
-                                    </label>
-                                </div>
+                                {prevMsg && (
+                                    <p className="mt-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-[11px] text-indigo-800">
+                                        {prevMsg}
+                                    </p>
+                                )}
                             </div>
-                            <div className="mt-5 flex justify-end gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setModalOpen(false)}
-                                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+
+                            {partesPreview.length > 0 && (
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                    <p className="text-[11px] font-semibold text-slate-800">
+                                        Partes Detectadas — clique em quem é seu cliente:
+                                    </p>
+                                    <div className="mt-2 flex flex-wrap gap-1.5">
+                                        {partesPreview.map((pt, idx) => {
+                                            const active =
+                                                (pt.cliente_existente_id &&
+                                                    String(form.data.cliente_advogado_id) ===
+                                                        String(pt.cliente_existente_id)) ||
+                                                form.data.parte_nome_auto === pt.nome;
+                                            return (
+                                                <button
+                                                    key={idx}
+                                                    type="button"
+                                                    onClick={() => selecionarPartePreview(pt)}
+                                                    className={`rounded-lg border px-2.5 py-1.5 text-left text-[11px] transition ${
+                                                        active
+                                                            ? 'border-indigo-500 bg-indigo-600 text-white'
+                                                            : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300'
+                                                    }`}
+                                                >
+                                                    <span className="font-semibold">{pt.polo}:</span> {pt.nome}{' '}
+                                                    <span className="opacity-75">({pt.tipo_sugerido})</span>
+                                                    {pt.cliente_existente_id && ' ✓ Já cadastrado'}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {abaModal === 'vinculo' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Cliente Cadastrado
+                                </label>
+                                <select
+                                    value={form.data.cliente_advogado_id}
+                                    onChange={(e) => {
+                                        const idStr = e.target.value;
+                                        const opt = clientesOpts.find((c) => String(c.id) === idStr);
+                                        form.setData((prev) => ({
+                                            ...prev,
+                                            cliente_advogado_id: idStr,
+                                            parte_nome_auto: idStr ? '' : prev.parte_nome_auto,
+                                            vinculo_tipo: opt?.tipo_pessoa === 'PJ' ? 'PJ' : prev.vinculo_tipo,
+                                        }));
+                                    }}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                                 >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={saving}
-                                    className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                                >
-                                    {saving && (
-                                        <span className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                                    )}
-                                    <span>{saving ? 'Salvando e sincronizando...' : 'Salvar Processo'}</span>
-                                </button>
+                                    <option value="">Automático pelo CNJ ou CPF/CNPJ...</option>
+                                    {clientesOpts.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.nome} ({c.tipo_pessoa || 'PF'})
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
-                        </form>
-                    </div>
-                )}
+
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Vincular como (PF ou PJ)
+                                </label>
+                                <select
+                                    value={form.data.vinculo_tipo}
+                                    onChange={(e) =>
+                                        form.setData('vinculo_tipo', e.target.value as 'PF' | 'PJ')
+                                    }
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                >
+                                    <option value="PF">Pessoa Física (CPF)</option>
+                                    <option value="PJ">Pessoa Jurídica (CNPJ)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Polo do Cliente no Processo
+                                </label>
+                                <select
+                                    value={form.data.polo_cliente}
+                                    onChange={(e) => form.setData('polo_cliente', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                >
+                                    <option value="">Detectar automaticamente</option>
+                                    <option value="ATIVO">Polo Ativo (Autor / Exequente)</option>
+                                    <option value="PASSIVO">Polo Passivo (Réu / Executado)</option>
+                                    <option value="TERCEIRO">Terceiro / Interessado</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    CPF ou CNPJ para Vínculo
+                                </label>
+                                <input
+                                    type="text"
+                                    value={form.data.cpf_cnpj_vinculado}
+                                    onChange={(e) => form.setData('cpf_cnpj_vinculado', e.target.value)}
+                                    placeholder="Opcional — vincula automaticamente"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {abaModal === 'detalhes' && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Fase</label>
+                                <select
+                                    value={form.data.fase}
+                                    onChange={(e) => form.setData('fase', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                >
+                                    {Object.entries(FASE_LABEL).map(([v, l]) => (
+                                        <option key={v} value={v}>
+                                            {l}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Tribunal (editável)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={form.data.tribunal}
+                                    onChange={(e) => form.setData('tribunal', e.target.value)}
+                                    placeholder="Auto pelo CNJ"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+
+                            <div className="sm:col-span-2">
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Título / Ação (editável)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={form.data.titulo}
+                                    onChange={(e) => form.setData('titulo', e.target.value)}
+                                    placeholder="Ex: Ação de Cobrança"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                            </div>
+
+                            <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 sm:col-span-2">
+                                <label className="flex items-center gap-2 text-xs font-medium text-indigo-900">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.sincronizar_agora}
+                                        onChange={(e) => form.setData('sincronizar_agora', e.target.checked)}
+                                        className="rounded border-indigo-300"
+                                    />
+                                    Sincronizar movimentações e partes (DataJud + DJEN) ao salvar
+                                </label>
+                                <label className="flex items-center gap-2 text-xs text-indigo-800">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.gerar_cliente_auto}
+                                        onChange={(e) => form.setData('gerar_cliente_auto', e.target.checked)}
+                                        className="rounded border-indigo-300"
+                                    />
+                                    Vincular a cliente existente ou gerar novo cliente com o nome da parte automaticamente
+                                </label>
+                            </div>
+                        </div>
+                    )}
+                </TabbedModal>
             </PortalLayout>
         </>
     );

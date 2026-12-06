@@ -287,7 +287,7 @@ func VerificarAutenticidade(ctx context.Context, id string) (AutenticidadeResult
 		Valido:        true,
 		Calculo:       &calculo,
 		HashValidacao: calculo.HashValidacao,
-		DataEmissao:   calculo.CreatedAt.In(brasilLocation()).Format("02/01/2006 15:04:05"),
+		DataEmissao:   FormatarDataHoraAdmin(ctx, calculo.CreatedAt),
 	}, nil
 }
 

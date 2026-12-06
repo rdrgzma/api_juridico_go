@@ -1,5 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { useMemo, useState, type FormEvent } from 'react';
+import TabbedModal from '../../components/TabbedModal';
 import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
 import { csrfHeaders } from '../../lib/csrf';
@@ -24,6 +25,7 @@ interface RelatorioRow {
     total_movimentacoes: number;
     total_publicacoes: number;
     gerado_em: string;
+    gerado_em_formatado?: string;
 }
 
 interface SnapshotProcessoItem {
@@ -44,6 +46,10 @@ interface RelatorioDetalhe {
     uuid: string;
     titulo: string;
     gerado_em: string;
+    gerado_em_formatado?: string;
+    escritorio_nome?: string;
+    gerado_por_nome?: string;
+    gerado_por_email?: string;
     total_processos: number;
     total_encontrados: number;
     total_movimentacoes: number;
@@ -72,6 +78,7 @@ const PERIODICIDADE_LABEL: Record<string, string> = {
 
 export default function Relatorios({ cliente, cota, processosMonitorados, relatorios }: Props) {
     const [detalhe, setDetalhe] = useState<RelatorioDetalhe | null>(null);
+    const [abaDetalhe, setAbaDetalhe] = useState<'resumo' | 'processos'>('processos');
     const [loadingDetalhe, setLoadingDetalhe] = useState(false);
     const [search, setSearch] = useState('');
     const [origemFilter, setOrigemFilter] = useState('');
@@ -121,6 +128,7 @@ export default function Relatorios({ cliente, cota, processosMonitorados, relato
             const res = await fetch(`/portal/relatorios/${uuid}/json`, { headers: csrfHeaders() });
             if (res.ok) {
                 const data = await res.json();
+                setAbaDetalhe('processos');
                 setDetalhe(data.relatorio ?? null);
             }
         } finally {
@@ -434,7 +442,7 @@ export default function Relatorios({ cliente, cota, processosMonitorados, relato
                                                 {r.total_publicacoes} pub
                                             </td>
                                             <td className="px-4 py-3 whitespace-nowrap text-slate-500">
-                                                {new Date(r.gerado_em).toLocaleString('pt-BR')}
+                                                {r.gerado_em_formatado || new Date(r.gerado_em).toLocaleString('pt-BR')}
                                             </td>
                                             <td className="px-4 py-3 text-right">
                                                 <div className="flex justify-end gap-1.5">
@@ -476,92 +484,126 @@ export default function Relatorios({ cliente, cota, processosMonitorados, relato
                     </div>
                 </section>
 
-                {/* Modal Detalhes do Relatório */}
-                {detalhe && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-                            <div className="flex items-start justify-between gap-4">
+                {/* Modal Detalhes do Relatório com Abas */}
+                <TabbedModal
+                    open={Boolean(detalhe)}
+                    onClose={() => setDetalhe(null)}
+                    title={detalhe?.titulo || 'Detalhes do Relatório'}
+                    subtitle={
+                        detalhe
+                            ? `${detalhe.total_encontrados}/${detalhe.total_processos} localizado(s) · ${detalhe.total_movimentacoes} movimentações · ${detalhe.total_publicacoes} publicações`
+                            : undefined
+                    }
+                    maxWidthClass="max-w-3xl"
+                    tabs={[
+                        { id: 'processos', label: 'Processos', badge: detalhe?.itens?.length ?? 0 },
+                        { id: 'resumo', label: 'Cabeçalho & Emissão' },
+                    ]}
+                    activeTab={abaDetalhe}
+                    onTabChange={(id) => setAbaDetalhe(id as 'resumo' | 'processos')}
+                    footerRight={
+                        detalhe ? (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setDetalhe(null)}
+                                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700"
+                                >
+                                    Fechar
+                                </button>
+                                <a
+                                    href={`/portal/relatorios/${detalhe.uuid}/pdf`}
+                                    className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500"
+                                >
+                                    Baixar PDF
+                                </a>
+                            </>
+                        ) : undefined
+                    }
+                >
+                    {detalhe && abaDetalhe === 'resumo' && (
+                        <div className="space-y-3 text-xs">
+                            <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
                                 <div>
-                                    <h2 className="text-base font-bold text-slate-900">{detalhe.titulo}</h2>
-                                    <p className="text-xs text-slate-500">
-                                        {detalhe.total_encontrados}/{detalhe.total_processos} localizado(s) ·{' '}
-                                        {detalhe.total_movimentacoes} movimentações · {detalhe.total_publicacoes}{' '}
-                                        publicações
+                                    <p className="text-[11px] text-slate-500">Escritório</p>
+                                    <p className="font-semibold text-slate-900">
+                                        {detalhe.escritorio_nome || '—'}
                                     </p>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                    <a
-                                        href={`/portal/relatorios/${detalhe.uuid}/pdf`}
-                                        className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
-                                    >
-                                        Baixar PDF
-                                    </a>
-                                    <button
-                                        type="button"
-                                        onClick={() => setDetalhe(null)}
-                                        className="text-slate-400 hover:text-slate-700"
-                                    >
-                                        ✕
-                                    </button>
+                                <div>
+                                    <p className="text-[11px] text-slate-500">Data e Hora de Emissão (Admin)</p>
+                                    <p className="font-semibold text-slate-900">
+                                        {detalhe.gerado_em_formatado ||
+                                            new Date(detalhe.gerado_em).toLocaleString('pt-BR')}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] text-slate-500">Gerado por</p>
+                                    <p className="font-semibold text-slate-900">
+                                        {detalhe.gerado_por_nome || '—'}{' '}
+                                        {detalhe.gerado_por_email ? `(${detalhe.gerado_por_email})` : ''}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] text-slate-500">Código UUID</p>
+                                    <p className="font-mono text-slate-700">{detalhe.uuid}</p>
                                 </div>
                             </div>
-
-                            <div className="mt-4 space-y-4">
-                                {detalhe.itens.map((item, idx) => (
-                                    <div
-                                        key={idx}
-                                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs"
-                                    >
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="font-mono font-bold text-slate-900">
-                                                {item.numero}
-                                            </span>
-                                            <span
-                                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                                                    item.status === 'encontrado'
-                                                        ? 'bg-emerald-100 text-emerald-800'
-                                                        : 'bg-amber-100 text-amber-800'
-                                                }`}
-                                            >
-                                                {item.status}
-                                            </span>
-                                        </div>
-
-                                        {item.mensagem && (
-                                            <p className="mt-1.5 text-slate-600">{item.mensagem}</p>
-                                        )}
-
-                                        {item.processo && (
-                                            <div className="mt-2 space-y-2">
-                                                <p className="text-slate-700">
-                                                    <strong>{item.processo.tribunal}</strong> · {item.processo.classe}{' '}
-                                                    {item.processo.orgao_julgador
-                                                        ? `· ${item.processo.orgao_julgador}`
-                                                        : ''}
-                                                </p>
-
-                                                {(item.processo.movimentacoes?.length ?? 0) > 0 && (
-                                                    <div>
-                                                        <p className="font-semibold text-slate-800">
-                                                            Últimas movimentações:
-                                                        </p>
-                                                        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600">
-                                                            {item.processo.movimentacoes?.slice(0, 5).map((m, i) => (
-                                                                <li key={i}>
-                                                                    <strong>{m.data_formatada}</strong> — {m.descricao}
-                                                                </li>
-                                                            ))}
-                                                        </ul>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
                         </div>
-                    </div>
-                )}
+                    )}
+
+                    {detalhe && abaDetalhe === 'processos' && (
+                        <div className="space-y-4">
+                            {detalhe.itens.map((item, idx) => (
+                                <div
+                                    key={idx}
+                                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs"
+                                >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-mono font-bold text-slate-900">{item.numero}</span>
+                                        <span
+                                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                                                item.status === 'encontrado'
+                                                    ? 'bg-emerald-100 text-emerald-800'
+                                                    : 'bg-amber-100 text-amber-800'
+                                            }`}
+                                        >
+                                            {item.status}
+                                        </span>
+                                    </div>
+
+                                    {item.mensagem && <p className="mt-1.5 text-slate-600">{item.mensagem}</p>}
+
+                                    {item.processo && (
+                                        <div className="mt-2 space-y-2">
+                                            <p className="text-slate-700">
+                                                <strong>{item.processo.tribunal}</strong> · {item.processo.classe}{' '}
+                                                {item.processo.orgao_julgador
+                                                    ? `· ${item.processo.orgao_julgador}`
+                                                    : ''}
+                                            </p>
+
+                                            {(item.processo.movimentacoes?.length ?? 0) > 0 && (
+                                                <div>
+                                                    <p className="font-semibold text-slate-800">
+                                                        Últimas movimentações:
+                                                    </p>
+                                                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600">
+                                                        {item.processo.movimentacoes?.slice(0, 5).map((m, i) => (
+                                                            <li key={i}>
+                                                                <strong>{m.data_formatada}</strong> — {m.descricao}
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </TabbedModal>
             </PortalLayout>
         </>
     );

@@ -12,6 +12,7 @@ import (
 	adminadmins "app/handlers/admin/admins"
 	adminchaves "app/handlers/admin/chaves"
 	adminclientes "app/handlers/admin/clientes"
+	adminconfig "app/handlers/admin/configuracoes"
 	admindashboard "app/handlers/admin/dashboard"
 	admineventos "app/handlers/admin/eventos"
 	adminfinanceiro "app/handlers/admin/financeiro"
@@ -100,6 +101,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Get("/perfil", portalperfil.Show).Name("portal.perfil.show")
 	portal.Put("/perfil", portalperfil.Update).Name("portal.perfil.update")
 	portal.Get("/faturas", portalfaturas.Index).Name("portal.faturas.index")
+	portal.Post("/faturas/gerar", portalfaturas.Gerar).Name("portal.faturas.gerar")
+	portal.Post("/faturas/{fatura}/pagar", portalfaturas.GerarPagamento).Name("portal.faturas.pagar")
 	portal.Get("/clientes-adv", portalcadastros.ClientesIndex).Name("portal.clientes_adv.index")
 	portal.Post("/clientes-adv", portalcadastros.ClientesStore).Name("portal.clientes_adv.store")
 	portal.Put("/clientes-adv/{clienteAdv}", portalcadastros.ClientesUpdate).Name("portal.clientes_adv.update")
@@ -181,6 +184,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	admin.Get("/proxy", adminproxy.Show).Name("admin.proxy.show")
 	admin.Put("/proxy", adminproxy.Update).Name("admin.proxy.update")
 	admin.Post("/proxy/testar", adminproxy.Test).Timeout(30 * time.Second).Name("admin.proxy.test")
+	admin.Get("/configuracoes", adminconfig.Show).Name("admin.configuracoes.show")
+	admin.Put("/configuracoes", adminconfig.Update).Name("admin.configuracoes.update")
 	admin.Get("/financeiro", adminfinanceiro.Index).Name("admin.financeiro.index")
 	admin.Post("/financeiro/faturas", adminfinanceiro.StoreFatura).Name("admin.financeiro.faturas.store")
 	admin.Patch("/financeiro/faturas/{fatura}/pagar", adminfinanceiro.MarcarPago).Name("admin.financeiro.faturas.pagar")

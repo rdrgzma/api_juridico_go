@@ -1,5 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { useMemo, useState, type FormEvent } from 'react';
+import TabbedModal from '../../components/TabbedModal';
 import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import AdminLayout from '../../layouts/AdminLayout';
 
@@ -41,6 +42,7 @@ function formatBytes(bytes: number): string {
 
 export default function AdminGED({ documentos, clientesOpts, currentUserId }: Props) {
     const [uploadOpen, setUploadOpen] = useState(false);
+    const [abaUpload, setAbaUpload] = useState<'arquivo' | 'classificacao'>('arquivo');
     const [search, setSearch] = useState('');
     const [visFilter, setVisFilter] = useState('');
 
@@ -204,101 +206,106 @@ export default function AdminGED({ documentos, clientesOpts, currentUserId }: Pr
                     </div>
                 </div>
 
-                {uploadOpen && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-                        <form
-                            onSubmit={handleUpload}
-                            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-                        >
-                            <h2 className="text-base font-semibold text-slate-900">Enviar ao GED Interno</h2>
-                            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Arquivo (máx. 20 MB) *
-                                    </label>
-                                    <input
-                                        type="file"
-                                        required
-                                        onChange={(e) => form.setData('arquivo', e.target.files?.[0] ?? null)}
-                                        className="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700"
-                                    />
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">Título</label>
-                                    <input
-                                        type="text"
-                                        value={form.data.titulo}
-                                        onChange={(e) => form.setData('titulo', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Visibilidade</label>
-                                    <select
-                                        value={form.data.visibilidade}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'visibilidade',
-                                                e.target.value as 'escritorio' | 'privado',
-                                            )
-                                        }
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    >
-                                        <option value="escritorio">Global Admin &amp; Colaboradores</option>
-                                        <option value="privado">Privado (Somente eu)</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-700">Categoria</label>
-                                    <select
-                                        value={form.data.categoria}
-                                        onChange={(e) => form.setData('categoria', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    >
-                                        <option value="operacional">Operacional</option>
-                                        <option value="contrato">Contrato SaaS</option>
-                                        <option value="financeiro">Financeiro / Fiscal</option>
-                                        <option value="juridico">Jurídico Interno</option>
-                                        <option value="outros">Outros</option>
-                                    </select>
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="block text-xs font-medium text-slate-700">
-                                        Vincular a Cliente SaaS (opcional)
-                                    </label>
-                                    <select
-                                        value={form.data.cliente_id}
-                                        onChange={(e) => form.setData('cliente_id', e.target.value)}
-                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-                                    >
-                                        <option value="">Nenhum (Arquivo Global Interno)</option>
-                                        {clientesOpts.map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.nome}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
+                <TabbedModal
+                    open={uploadOpen}
+                    onClose={() => setUploadOpen(false)}
+                    title="Enviar ao GED Interno"
+                    subtitle="Armazenamento isolado Zero-Trust para documentos da operação Admin."
+                    maxWidthClass="max-w-lg"
+                    tabs={[
+                        { id: 'arquivo', label: 'Arquivo & Privacidade' },
+                        { id: 'classificacao', label: 'Classificação & Vínculo' },
+                    ]}
+                    activeTab={abaUpload}
+                    onTabChange={(id) => setAbaUpload(id as 'arquivo' | 'classificacao')}
+                    onSubmit={handleUpload}
+                    processing={form.processing}
+                    submitDisabled={!form.data.arquivo}
+                    submitLabel="Salvar Documento"
+                    submitProcessingLabel="Enviando..."
+                >
+                    {abaUpload === 'arquivo' && (
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Arquivo (máx. 20 MB) *
+                                </label>
+                                <input
+                                    type="file"
+                                    onChange={(e) => form.setData('arquivo', e.target.files?.[0] ?? null)}
+                                    className="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-indigo-700"
+                                />
+                                {form.data.arquivo && (
+                                    <p className="mt-1 text-[11px] text-emerald-700">
+                                        Selecionado: {form.data.arquivo.name} ({formatBytes(form.data.arquivo.size)})
+                                    </p>
+                                )}
                             </div>
-                            <div className="mt-5 flex justify-end gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setUploadOpen(false)}
-                                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                >
-                                    Cancelar
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={form.processing}
-                                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                                >
-                                    {form.processing ? 'Enviando...' : 'Salvar Documento'}
-                                </button>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Título</label>
+                                <input
+                                    type="text"
+                                    value={form.data.titulo}
+                                    onChange={(e) => form.setData('titulo', e.target.value)}
+                                    placeholder="Nome descritivo (ou usa o nome do arquivo)"
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
                             </div>
-                        </form>
-                    </div>
-                )}
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Visibilidade</label>
+                                <select
+                                    value={form.data.visibilidade}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'visibilidade',
+                                            e.target.value as 'escritorio' | 'privado',
+                                        )
+                                    }
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                >
+                                    <option value="escritorio">Global Admin &amp; Colaboradores</option>
+                                    <option value="privado">Privado (Somente eu)</option>
+                                </select>
+                            </div>
+                        </div>
+                    )}
+
+                    {abaUpload === 'classificacao' && (
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">Categoria</label>
+                                <select
+                                    value={form.data.categoria}
+                                    onChange={(e) => form.setData('categoria', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                >
+                                    <option value="operacional">Operacional</option>
+                                    <option value="contrato">Contrato SaaS</option>
+                                    <option value="financeiro">Financeiro / Fiscal</option>
+                                    <option value="juridico">Jurídico Interno</option>
+                                    <option value="outros">Outros</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Vincular a Cliente SaaS (opcional)
+                                </label>
+                                <select
+                                    value={form.data.cliente_id}
+                                    onChange={(e) => form.setData('cliente_id', e.target.value)}
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                                >
+                                    <option value="">Nenhum (Arquivo Global Interno)</option>
+                                    {clientesOpts.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                            {c.nome}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                    )}
+                </TabbedModal>
             </AdminLayout>
         </>
     );

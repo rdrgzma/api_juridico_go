@@ -72,9 +72,10 @@ type RelatorioSnapshot struct {
 	GeradoPorNome       string                  `json:"gerado_por_nome,omitempty"`
 	GeradoPorEmail      string                  `json:"gerado_por_email,omitempty"`
 	Origem              string                  `json:"origem"`
-	Periodicidade      string                  `json:"periodicidade"`
-	GeradoEm           string                  `json:"gerado_em"`
-	TotalProcessos     int                     `json:"total_processos"`
+	Periodicidade       string                  `json:"periodicidade"`
+	GeradoEm            string                  `json:"gerado_em"`
+	GeradoEmFormatado   string                  `json:"gerado_em_formatado,omitempty"`
+	TotalProcessos      int                     `json:"total_processos"`
 	TotalEncontrados   int                     `json:"total_encontrados"`
 	TotalMovimentacoes int                     `json:"total_movimentacoes"`
 	TotalPublicacoes   int                     `json:"total_publicacoes"`
@@ -152,7 +153,7 @@ func ObterCotaRelatoriosMes(ctx context.Context, cliente models.Cliente) (CotaRe
 		Restante:      max(int64(0), cliente.LimiteRelatoriosMes-usados),
 		Periodicidade: periodicidade,
 		Horario:       horario,
-		ReiniciaEm:    apikey.InicioDoProximoMesBrasil(now).Format("02/01/2006"),
+		ReiniciaEm:    FormatarDataAdmin(ctx, apikey.InicioDoProximoMesBrasil(now)),
 	}, nil
 }
 
@@ -221,9 +222,10 @@ func GerarRelatorioProcessos(
 	}
 
 	now := date.Now(ctx).UTC()
+	nowLocal, _ := ConverterParaHorarioAdmin(ctx, now)
 	titulo := strings.TrimSpace(input.Titulo)
 	if titulo == "" {
-		titulo = fmt.Sprintf("Relatório de Processos — %s", now.Format("02/01/2006"))
+		titulo = fmt.Sprintf("Relatório de Processos — %s", FormatarDataAdmin(ctx, now))
 	}
 	if len(titulo) > 180 {
 		titulo = titulo[:180]
@@ -303,9 +305,10 @@ func GerarRelatorioProcessos(
 		GeradoPorNome:       strings.TrimSpace(input.GeradoPorNome),
 		GeradoPorEmail:      strings.TrimSpace(input.GeradoPorEmail),
 		Origem:              origem,
-		Periodicidade:      periodicidade,
-		GeradoEm:           now.Format(time.RFC3339),
-		TotalProcessos:     len(itens),
+		Periodicidade:       periodicidade,
+		GeradoEm:            nowLocal.Format(time.RFC3339),
+		GeradoEmFormatado:   FormatarDataHoraAdmin(ctx, now),
+		TotalProcessos:      len(itens),
 		TotalEncontrados:   totalEncontrados,
 		TotalMovimentacoes: totalMovs,
 		TotalPublicacoes:   totalPubs,
@@ -346,9 +349,9 @@ func ParseRelatorioSnapshot(record models.RelatorioProcesso) (RelatorioSnapshot,
 	return snap, nil
 }
 
-func RenderRelatorioPDF(record models.RelatorioProcesso, snap RelatorioSnapshot) []byte {
-	geradoBR := record.GeradoEm.UTC().Format("02/01/2006 15:04 UTC")
-	footer := fmt.Sprintf("Robô Jurídico · Relatório %s · Gerado em %s", record.UUID[:8], geradoBR)
+func RenderRelatorioPDF(ctx context.Context, record models.RelatorioProcesso, snap RelatorioSnapshot) []byte {
+	geradoLocal := FormatarDataHoraAdmin(ctx, record.GeradoEm)
+	footer := fmt.Sprintf("Robô Jurídico · Relatório %s · Gerado em %s", record.UUID[:8], geradoLocal)
 	doc := pdf.New(footer)
 
 	escritorio := strings.TrimSpace(snap.EscritorioNome)
@@ -362,7 +365,7 @@ func RenderRelatorioPDF(record models.RelatorioProcesso, snap RelatorioSnapshot)
 
 	sub := fmt.Sprintf("Periodicidade: %s · Emitido em %s · Código: %s",
 		strings.ToUpper(snap.Periodicidade),
-		geradoBR,
+		geradoLocal,
 		record.UUID[:8],
 	)
 
@@ -499,7 +502,7 @@ func ExecutarRelatoriosAgendados(ctx context.Context) (gerados int, ignorados in
 		}
 
 		_, _, genErr := GerarRelatorioProcessos(ctx, cli, GerarRelatorioInput{
-			Titulo:        fmt.Sprintf("Relatório %s de Processos — %s", labelPeriodicidade(per), now.Format("02/01/2006")),
+			Titulo:        fmt.Sprintf("Relatório %s de Processos — %s", labelPeriodicidade(per), FormatarDataAdmin(ctx, now)),
 			Numeros:       monitorados,
 			Origem:        "agendado",
 			Periodicidade: string(per),

@@ -52,11 +52,23 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	type relatorioItemView struct {
+		models.RelatorioProcesso
+		GeradoEmFormatado string `json:"gerado_em_formatado"`
+	}
+	views := make([]relatorioItemView, 0, len(lista))
+	for _, item := range lista {
+		views = append(views, relatorioItemView{
+			RelatorioProcesso: item,
+			GeradoEmFormatado: actions.FormatarDataHoraAdmin(r, item.GeradoEm),
+		})
+	}
+
 	return inertia.Render("Portal/Relatorios", inertia.Props{
 		"cliente":              cliente,
 		"cota":                 cota,
 		"processosMonitorados": actions.ParseProcessosMonitorados(cliente.RelatorioProcessosMonitorados),
-		"relatorios":           lista,
+		"relatorios":           views,
 	})
 }
 
@@ -177,6 +189,7 @@ func ShowJSON(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	snap.GeradoEmFormatado = actions.FormatarDataHoraAdmin(r, record.GeradoEm)
 	if snap.EscritorioNome == "" {
 		if strings.TrimSpace(cliente.WhitelabelNome) != "" {
 			snap.EscritorioNome = cliente.WhitelabelNome
@@ -228,6 +241,7 @@ func ExportPDF(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	snap.GeradoEmFormatado = actions.FormatarDataHoraAdmin(r, record.GeradoEm)
 	if snap.EscritorioNome == "" {
 		if strings.TrimSpace(cliente.WhitelabelNome) != "" {
 			snap.EscritorioNome = cliente.WhitelabelNome
@@ -251,7 +265,7 @@ func ExportPDF(r *web.Request) *web.Response {
 		}
 	}
 
-	pdfBytes := actions.RenderRelatorioPDF(record, snap)
+	pdfBytes := actions.RenderRelatorioPDF(r, record, snap)
 	filename := fmt.Sprintf("relatorio-processos-%s.pdf", record.UUID[:8])
 
 	return web.Attachment(filename, bytes.NewReader(pdfBytes)).

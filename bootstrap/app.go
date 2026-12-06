@@ -90,6 +90,7 @@ func share(r *web.Request) (inertia.Props, error) {
 					"agenda_multi_colaboradores":  cli.AgendaMultiplosColaboradores || user.IsAdmin(),
 					"permite_cadastros_juridicos": cli.CadastrosJuridicosHabilitado || user.IsAdmin(),
 					"permite_ged":                 cli.GedHabilitado || user.IsAdmin(),
+					"permite_faturamento_cliente": cli.FaturamentoClienteHabilitado || user.IsAdmin(),
 				}
 			}
 		} else if user.IsAdmin() {
@@ -105,6 +106,7 @@ func share(r *web.Request) (inertia.Props, error) {
 				"agenda_multi_colaboradores":  true,
 				"permite_cadastros_juridicos": true,
 				"permite_ged":                 true,
+				"permite_faturamento_cliente": true,
 			}
 		}
 	}
