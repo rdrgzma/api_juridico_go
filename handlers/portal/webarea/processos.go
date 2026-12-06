@@ -1,0 +1,190 @@
+package webarea
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/inertia"
+	"go.laravel.com/web"
+
+	"app/handlers/portal/portalctx"
+	"app/juridico/cnj"
+	"app/juridico/domain"
+	"app/services"
+)
+
+type numeroInput struct {
+	Numero string `json:"numero"`
+}
+
+type consultarProcessoInput struct {
+	Numero      string `json:"numero"`
+	Modo        string `json:"modo"`
+	Publicacoes *bool  `json:"publicacoes"`
+}
+
+func ProcessosPage(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveClienteWeb(r)
+	if fail != nil {
+		return fail
+	}
+
+	cota, err := cotaProps(r, cliente)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Portal/Web/Processos", inertia.Props{
+		"cliente": cliente,
+		"cota":    cota,
+	})
+}
+
+func ValidarCNJ(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveClienteWeb(r)
+	if fail != nil {
+		return fail
+	}
+
+	input, err := r.Bind[numeroInput]()
+	if err != nil || strings.TrimSpace(input.Numero) == "" {
+		return erroJSON(http.StatusUnprocessableEntity, "entrada_invalida", "Informe um número de processo no padrão CNJ.")
+	}
+
+	return portalctx.ExecutarComCota(r, cliente, "web:cnj.validar", "/portal/web/processos/validar-cnj", false, func() *web.Response {
+		parsed := cnj.Parse(input.Numero)
+		if !parsed.Valido {
+			return web.JSON(domain.RespostaCNJ{
+				OK:            true,
+				Numero:        input.Numero,
+				NumeroDigitos: cnj.ApenasDigitos(input.Numero),
+				Valido:        false,
+			})
+		}
+		return web.JSON(domain.RespostaCNJ{
+			OK:            true,
+			Numero:        parsed.Formatado,
+			NumeroDigitos: parsed.Digitos,
+			Valido:        true,
+			Tribunal:      parsed.Tribunal,
+			Segmento:      parsed.NomeSegmento,
+			Ano:           parsed.Ano,
+			OrigemCodigo:  parsed.OrigemCodigo,
+		})
+	})
+}
+
+func VerificarExiste(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveClienteWeb(r)
+	if fail != nil {
+		return fail
+	}
+
+	input, err := r.Bind[numeroInput]()
+	if err != nil {
+		return erroJSON(http.StatusUnprocessableEntity, "entrada_invalida", "Informe o número do processo.")
+	}
+
+	parsed := cnj.Parse(input.Numero)
+	if !parsed.Valido {
+		return erroJSON(http.StatusUnprocessableEntity, "numero_invalido",
+			"Número fora do padrão CNJ (NNNNNNN-DD.AAAA.J.TR.OOOO) ou com dígito verificador errado.")
+	}
+
+	return portalctx.ExecutarComCota(r, cliente, "web:processos.existe", "/portal/web/processos/existe", false, func() *web.Response {
+		achou, fonte, err := services.From(r).Orquestrador.Existe(r, parsed.Formatado)
+		if err != nil {
+			return mapFonteErro(err)
+		}
+
+		return web.JSON(domain.RespostaExiste{
+			OK:     true,
+			Numero: parsed.Formatado,
+			Existe: achou,
+			Fonte:  fonte,
+		})
+	})
+}
+
+func ConsultarProcesso(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveClienteWeb(r)
+	if fail != nil {
+		return fail
+	}
+
+	input, err := r.Bind[consultarProcessoInput]()
+	if err != nil {
+		return erroJSON(http.StatusUnprocessableEntity, "entrada_invalida", "Informe o número do processo para consulta.")
+	}
+
+	parsed := cnj.Parse(input.Numero)
+	if !parsed.Valido {
+		return erroJSON(http.StatusUnprocessableEntity, "numero_invalido",
+			"Número fora do padrão CNJ (NNNNNNN-DD.AAAA.J.TR.OOOO) ou com dígito verificador errado.")
+	}
+
+	modo := strings.ToLower(strings.TrimSpace(input.Modo))
+	if modo == "" {
+		modo = "completo"
+	}
+	if modo != "completo" && modo != "rapido" {
+		return erroJSON(http.StatusUnprocessableEntity, "entrada_invalida", "Modo inválido. Use 'completo' ou 'rapido'.")
+	}
+
+	comPublicacoes := true
+	if input.Publicacoes != nil {
+		comPublicacoes = *input.Publicacoes
+	}
+
+	return portalctx.ExecutarComCota(r, cliente, "web:processos.consultar", "/portal/web/processos/consultar", true, func() *web.Response {
+		inicio := time.Now()
+		proc, avisos, err := services.From(r).Orquestrador.ConsultarProcessoDetalhado(r, parsed.Formatado, comPublicacoes, modo)
+		if err != nil {
+			if errors.Is(err, domain.ErrNumeroInvalido) {
+				return erroJSON(http.StatusUnprocessableEntity, "numero_invalido", "Número fora do padrão CNJ.")
+			}
+			return mapFonteErro(err)
+		}
+
+		if proc == nil {
+			if len(avisos) > 0 {
+				return erroJSON(http.StatusServiceUnavailable, "fonte_indisponivel", strings.Join(avisos, " ")).
+					WithHeader("Retry-After", "30")
+			}
+			return erroJSON(http.StatusNotFound, "processo_nao_encontrado",
+				"O processo não aparece no DataJud nem no DJEN. Processos recentes ou em segredo de justiça podem não constar nas bases públicas.")
+		}
+
+		return web.JSON(domain.RespostaProcesso{
+			OK:           true,
+			ConsultadoEm: date.Now(r).UTC().Format(time.RFC3339),
+			TempoMs:      time.Since(inicio).Milliseconds(),
+			Avisos:       avisos,
+			Processo:     *proc,
+		})
+	})
+}
+
+func erroJSON(status int, codigo, mensagem string) *web.Response {
+	return web.JSON(domain.RespostaErro{
+		OK: false,
+		Erro: domain.ErroCorpo{
+			Codigo:   codigo,
+			Mensagem: mensagem,
+		},
+	}).WithStatus(status)
+}
+
+func mapFonteErro(err error) *web.Response {
+	var apiErr *domain.ErroAPI
+	if errors.Is(err, domain.ErrFonteIndisponivel) || (errors.As(err, &apiErr) && apiErr.Status == http.StatusServiceUnavailable) {
+		return erroJSON(http.StatusServiceUnavailable, "fonte_indisponivel",
+			"A fonte oficial do CNJ não respondeu. Tente novamente em instantes.").
+			WithHeader("Retry-After", "30")
+	}
+	return erroJSON(http.StatusBadGateway, "falha_na_fonte",
+		"A fonte oficial do CNJ devolveu uma resposta inesperada.")
+}

@@ -1,0 +1,496 @@
+package actions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+	"app/juridico/apikey"
+	"app/juridico/cnj"
+	"app/juridico/domain"
+	"app/models"
+	"app/services"
+	"app/support/pdf"
+)
+
+var (
+	ErrRelatoriosDesabilitados  = errors.New("relatórios de processos não estão habilitados para o seu plano atual")
+	ErrLimiteRelatoriosAtingido = errors.New("limite mensal de relatórios atingido para o seu plano")
+	ErrSemProcessosRelatorio    = errors.New("informe ao menos um número CNJ, uma OAB ou cadastre processos monitorados")
+)
+
+type CotaRelatorios struct {
+	Habilitado    bool   `json:"habilitado"`
+	UsadosMes     int64  `json:"usados_mes"`
+	LimiteMes     int64  `json:"limite_mes"`
+	Restante      int64  `json:"restante"`
+	Periodicidade string `json:"periodicidade"`
+	Horario       string `json:"horario"`
+	ReiniciaEm    string `json:"reinicia_em"`
+}
+
+type GerarRelatorioInput struct {
+	Titulo             string   `json:"titulo"`
+	Numeros            []string `json:"numeros"`
+	OABUF              string   `json:"oab_uf"`
+	OABNumero          string   `json:"oab_numero"`
+	DiasOAB            int      `json:"dias_oab"`
+	Modo               string   `json:"modo"`
+	IncluirPublicacoes *bool    `json:"incluir_publicacoes"`
+	Origem             string   `json:"origem"`
+	Periodicidade      string   `json:"periodicidade"`
+	IgnorarCotaAdmin   bool     `json:"-"`
+}
+
+type ItemProcessoRelatorio struct {
+	Numero   string           `json:"numero"`
+	Status   string           `json:"status"` // "encontrado", "nao_encontrado", "numero_invalido", "erro"
+	Mensagem string           `json:"mensagem,omitempty"`
+	Avisos   []string         `json:"avisos,omitempty"`
+	Processo *domain.Processo `json:"processo,omitempty"`
+}
+
+type RelatorioSnapshot struct {
+	UUID               string                  `json:"uuid"`
+	Titulo             string                  `json:"titulo"`
+	ClienteNome        string                  `json:"cliente_nome"`
+	ClienteEmpresa     string                  `json:"cliente_empresa"`
+	Origem             string                  `json:"origem"`
+	Periodicidade      string                  `json:"periodicidade"`
+	GeradoEm           string                  `json:"gerado_em"`
+	TotalProcessos     int                     `json:"total_processos"`
+	TotalEncontrados   int                     `json:"total_encontrados"`
+	TotalMovimentacoes int                     `json:"total_movimentacoes"`
+	TotalPublicacoes   int                     `json:"total_publicacoes"`
+	Itens              []ItemProcessoRelatorio `json:"itens"`
+}
+
+func ParseProcessosMonitorados(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "[]" {
+		return []string{}
+	}
+	var list []string
+	if err := json.Unmarshal([]byte(raw), &list); err == nil {
+		return cleanNumeros(list)
+	}
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == '\n' || r == '\r' || r == ',' || r == ';'
+	})
+	return cleanNumeros(parts)
+}
+
+func SerializeProcessosMonitorados(list []string) string {
+	clean := cleanNumeros(list)
+	b, err := json.Marshal(clean)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+func cleanNumeros(list []string) []string {
+	seen := make(map[string]bool)
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		s := strings.TrimSpace(item)
+		if s == "" {
+			continue
+		}
+		if parsed := cnj.Parse(s); parsed.Valido {
+			s = parsed.Formatado
+		}
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+		if len(out) >= 25 {
+			break
+		}
+	}
+	return out
+}
+
+func ObterCotaRelatoriosMes(ctx context.Context, cliente models.Cliente) (CotaRelatorios, error) {
+	now := date.Now(ctx).UTC()
+	inicioMes := apikey.InicioDoMesBrasil(now)
+
+	usados, err := db.SelectOne[int64](ctx, `
+		SELECT COUNT(*) FROM relatorios_processos
+		WHERE cliente_id = ? AND gerado_em >= ?
+	`, cliente.ID, inicioMes)
+	if err != nil {
+		return CotaRelatorios{}, err
+	}
+
+	periodicidade := string(models.NormalizarPeriodicidade(string(cliente.RelatorioPeriodicidade)))
+	horario := strings.TrimSpace(cliente.RelatorioHorario)
+	if horario == "" {
+		horario = "08:00"
+	}
+
+	return CotaRelatorios{
+		Habilitado:    cliente.RelatoriosHabilitados,
+		UsadosMes:     usados,
+		LimiteMes:     cliente.LimiteRelatoriosMes,
+		Restante:      max(int64(0), cliente.LimiteRelatoriosMes-usados),
+		Periodicidade: periodicidade,
+		Horario:       horario,
+		ReiniciaEm:    apikey.InicioDoProximoMesBrasil(now).Format("02/01/2006"),
+	}, nil
+}
+
+func GerarRelatorioProcessos(
+	ctx context.Context,
+	cliente models.Cliente,
+	input GerarRelatorioInput,
+) (models.RelatorioProcesso, RelatorioSnapshot, error) {
+	if !input.IgnorarCotaAdmin {
+		if !cliente.RelatoriosHabilitados {
+			return models.RelatorioProcesso{}, RelatorioSnapshot{}, ErrRelatoriosDesabilitados
+		}
+
+		cota, err := ObterCotaRelatoriosMes(ctx, cliente)
+		if err != nil {
+			return models.RelatorioProcesso{}, RelatorioSnapshot{}, err
+		}
+		if cliente.LimiteRelatoriosMes > 0 && cota.UsadosMes >= cliente.LimiteRelatoriosMes {
+			return models.RelatorioProcesso{}, RelatorioSnapshot{}, ErrLimiteRelatoriosAtingido
+		}
+	}
+
+	numeros := cleanNumeros(input.Numeros)
+
+	// Se o cliente informou OAB, busca os processos vinculados no DJEN
+	oabUF := strings.ToUpper(strings.TrimSpace(input.OABUF))
+	oabNum := strings.TrimSpace(input.OABNumero)
+	if oabUF != "" && oabNum != "" {
+		dias := input.DiasOAB
+		if dias <= 0 || dias > 365 {
+			dias = 30
+		}
+		if resumos, err := services.From(ctx).Orquestrador.BuscarPorOAB(ctx, oabNum, oabUF, "", dias); err == nil {
+			for _, res := range resumos {
+				numeros = append(numeros, res.Numero)
+			}
+			numeros = cleanNumeros(numeros)
+		}
+	}
+
+	// Se ainda estiver vazio, usa os processos monitorados configurados no cliente
+	if len(numeros) == 0 {
+		numeros = ParseProcessosMonitorados(cliente.RelatorioProcessosMonitorados)
+	}
+
+	if len(numeros) == 0 {
+		return models.RelatorioProcesso{}, RelatorioSnapshot{}, ErrSemProcessosRelatorio
+	}
+
+	modo := strings.ToLower(strings.TrimSpace(input.Modo))
+	if modo != "rapido" {
+		modo = "completo"
+	}
+	incluirPubs := true
+	if input.IncluirPublicacoes != nil {
+		incluirPubs = *input.IncluirPublicacoes
+	}
+
+	origem := strings.ToLower(strings.TrimSpace(input.Origem))
+	if origem == "" {
+		origem = "web"
+	}
+	periodicidade := string(models.NormalizarPeriodicidade(input.Periodicidade))
+	if strings.TrimSpace(input.Periodicidade) == "" {
+		periodicidade = string(models.PeriodicidadeSobDemanda)
+	}
+
+	now := date.Now(ctx).UTC()
+	titulo := strings.TrimSpace(input.Titulo)
+	if titulo == "" {
+		titulo = fmt.Sprintf("Relatório de Processos — %s", now.Format("02/01/2006"))
+	}
+	if len(titulo) > 180 {
+		titulo = titulo[:180]
+	}
+
+	orq := services.From(ctx).Orquestrador
+	itens := make([]ItemProcessoRelatorio, 0, len(numeros))
+	totalEncontrados := 0
+	totalMovs := 0
+	totalPubs := 0
+
+	for _, num := range numeros {
+		parsed := cnj.Parse(num)
+		if !parsed.Valido {
+			itens = append(itens, ItemProcessoRelatorio{
+				Numero:   num,
+				Status:   "numero_invalido",
+				Mensagem: "Número fora do padrão CNJ (NNNNNNN-DD.AAAA.J.TR.OOOO) ou dígito verificador incorreto.",
+			})
+			continue
+		}
+
+		proc, avisos, err := orq.ConsultarProcessoDetalhado(ctx, parsed.Formatado, incluirPubs, modo)
+		if err != nil {
+			itens = append(itens, ItemProcessoRelatorio{
+				Numero:   parsed.Formatado,
+				Status:   "erro",
+				Mensagem: err.Error(),
+				Avisos:   avisos,
+			})
+			continue
+		}
+		if proc == nil {
+			itens = append(itens, ItemProcessoRelatorio{
+				Numero:   parsed.Formatado,
+				Status:   "nao_encontrado",
+				Mensagem: "Processo não encontrado nas bases públicas (DataJud/DJEN) ou em segredo de justiça.",
+				Avisos:   avisos,
+			})
+			continue
+		}
+
+		totalEncontrados++
+		totalMovs += len(proc.Movimentacoes)
+		totalPubs += len(proc.Publicacoes)
+		itens = append(itens, ItemProcessoRelatorio{
+			Numero:   parsed.Formatado,
+			Status:   "encontrado",
+			Avisos:   avisos,
+			Processo: proc,
+		})
+	}
+
+	id := uuid.NewString()
+	snap := RelatorioSnapshot{
+		UUID:               id,
+		Titulo:             titulo,
+		ClienteNome:        cliente.Nome,
+		ClienteEmpresa:     cliente.Empresa,
+		Origem:             origem,
+		Periodicidade:      periodicidade,
+		GeradoEm:           now.Format(time.RFC3339),
+		TotalProcessos:     len(itens),
+		TotalEncontrados:   totalEncontrados,
+		TotalMovimentacoes: totalMovs,
+		TotalPublicacoes:   totalPubs,
+		Itens:              itens,
+	}
+
+	snapBytes, err := json.Marshal(snap)
+	if err != nil {
+		return models.RelatorioProcesso{}, RelatorioSnapshot{}, err
+	}
+
+	record := models.RelatorioProcesso{
+		UUID:               id,
+		ClienteID:          cliente.ID,
+		Titulo:             titulo,
+		Origem:             origem,
+		Periodicidade:      periodicidade,
+		TotalProcessos:     int64(len(itens)),
+		TotalMovimentacoes: int64(totalMovs),
+		TotalPublicacoes:   int64(totalPubs),
+		ProcessosJSON:      string(snapBytes),
+		GeradoEm:           now,
+	}
+	if err := model.Create(ctx, &record); err != nil {
+		return models.RelatorioProcesso{}, RelatorioSnapshot{}, err
+	}
+
+	_, _ = db.Exec(ctx, "UPDATE clientes SET relatorio_ultimo_gerado_em = ?, updated_at = ? WHERE id = ?", now, now, cliente.ID)
+
+	return record, snap, nil
+}
+
+func ParseRelatorioSnapshot(record models.RelatorioProcesso) (RelatorioSnapshot, error) {
+	var snap RelatorioSnapshot
+	if err := json.Unmarshal([]byte(record.ProcessosJSON), &snap); err != nil {
+		return RelatorioSnapshot{}, err
+	}
+	return snap, nil
+}
+
+func RenderRelatorioPDF(record models.RelatorioProcesso, snap RelatorioSnapshot) []byte {
+	geradoBR := record.GeradoEm.UTC().Format("02/01/2006 15:04 UTC")
+	footer := fmt.Sprintf("Robô Jurídico · Relatório %s · Gerado em %s", record.UUID[:8], geradoBR)
+	doc := pdf.New(footer)
+
+	sub := fmt.Sprintf("%s%s · Periodicidade: %s · Gerado em %s",
+		snap.ClienteNome,
+		func() string {
+			if snap.ClienteEmpresa != "" {
+				return " (" + snap.ClienteEmpresa + ")"
+			}
+			return ""
+		}(),
+		strings.ToUpper(snap.Periodicidade),
+		geradoBR,
+	)
+	doc.HeaderBanner(snap.Titulo, sub)
+
+	doc.SummaryCards([][2]string{
+		{"Processos Consultados", fmt.Sprintf("%d", snap.TotalProcessos)},
+		{"Localizados no CNJ", fmt.Sprintf("%d", snap.TotalEncontrados)},
+		{"Movimentações", fmt.Sprintf("%d", snap.TotalMovimentacoes)},
+		{"Publicações DJEN", fmt.Sprintf("%d", snap.TotalPublicacoes)},
+	})
+
+	for idx, item := range snap.Itens {
+		doc.SectionTitle(fmt.Sprintf("%d. Processo %s  [%s]", idx+1, item.Numero, strings.ToUpper(item.Status)))
+
+		if item.Processo == nil {
+			doc.KeyValue("Observação", item.Mensagem)
+			doc.Spacer(8)
+			continue
+		}
+
+		p := item.Processo
+		doc.KeyValue("Tribunal / Grau", strings.TrimSpace(p.Tribunal+" "+p.Grau))
+		doc.KeyValue("Classe / Assunto", strings.TrimSpace(p.Classe+" - "+p.Assunto))
+		doc.KeyValue("Órgão Julgador / Comarca", strings.TrimSpace(p.OrgaoJulgador+" "+p.Comarca))
+		if p.ValorCausaFormatado != "" || p.DataAjuizamentoFormatada != "" {
+			doc.KeyValue("Valor da Causa / Ajuizamento", fmt.Sprintf("%s · %s", p.ValorCausaFormatado, p.DataAjuizamentoFormatada))
+		}
+
+		if len(p.Polos.Ativo) > 0 {
+			nomes := make([]string, 0, len(p.Polos.Ativo))
+			for _, pt := range p.Polos.Ativo {
+				nomes = append(nomes, pt.Nome)
+			}
+			doc.KeyValue("Polo Ativo", strings.Join(nomes, "; "))
+		}
+		if len(p.Polos.Passivo) > 0 {
+			nomes := make([]string, 0, len(p.Polos.Passivo))
+			for _, pt := range p.Polos.Passivo {
+				nomes = append(nomes, pt.Nome)
+			}
+			doc.KeyValue("Polo Passivo", strings.Join(nomes, "; "))
+		}
+
+		if len(p.Movimentacoes) > 0 {
+			doc.Spacer(4)
+			doc.Subheading(fmt.Sprintf("Últimas Movimentações (%d)", len(p.Movimentacoes)))
+			maxMovs := min(10, len(p.Movimentacoes))
+			for i := 0; i < maxMovs; i++ {
+				m := p.Movimentacoes[i]
+				linha := fmt.Sprintf("[%s] %s", m.DataFormatada, m.Descricao)
+				if m.Complemento != "" {
+					comp := m.Complemento
+					if len([]rune(comp)) > 180 {
+						comp = string([]rune(comp)[:180]) + "..."
+					}
+					linha += " — " + comp
+				}
+				doc.Bullet(linha)
+			}
+		}
+
+		if len(p.Publicacoes) > 0 {
+			doc.Spacer(4)
+			doc.Subheading(fmt.Sprintf("Publicações no DJEN (%d)", len(p.Publicacoes)))
+			maxPubs := min(5, len(p.Publicacoes))
+			for i := 0; i < maxPubs; i++ {
+				pub := p.Publicacoes[i]
+				txt := pub.Texto
+				if len([]rune(txt)) > 260 {
+					txt = string([]rune(txt)[:260]) + "..."
+				}
+				doc.Bullet(fmt.Sprintf("[%s · %s] %s", pub.DataFormatada, pub.Orgao, txt))
+			}
+		}
+
+		doc.Spacer(6)
+		doc.Divider()
+	}
+
+	return doc.Bytes()
+}
+
+// ExecutarRelatoriosAgendados verifica todos os clientes ativos com relatórios periódicos
+// habilitados e gera automaticamente novos relatórios quando o intervalo vencer.
+func ExecutarRelatoriosAgendados(ctx context.Context) (gerados int, ignorados int, erros []string) {
+	clientes, err := model.Query[models.Cliente]().
+		WhereEq("ativo", true).
+		WhereEq("relatorios_habilitados", true).
+		Get(ctx)
+	if err != nil {
+		return 0, 0, []string{err.Error()}
+	}
+
+	now := date.Now(ctx).UTC()
+	for _, cli := range clientes {
+		per := models.NormalizarPeriodicidade(string(cli.RelatorioPeriodicidade))
+		if per == models.PeriodicidadeSobDemanda {
+			ignorados++
+			continue
+		}
+
+		if !intervaloVencido(cli.RelatorioUltimoGeradoEm, per, now) {
+			ignorados++
+			continue
+		}
+
+		monitorados := ParseProcessosMonitorados(cli.RelatorioProcessosMonitorados)
+		if len(monitorados) == 0 {
+			ignorados++
+			continue
+		}
+
+		_, _, genErr := GerarRelatorioProcessos(ctx, cli, GerarRelatorioInput{
+			Titulo:        fmt.Sprintf("Relatório %s de Processos — %s", labelPeriodicidade(per), now.Format("02/01/2006")),
+			Numeros:       monitorados,
+			Origem:        "agendado",
+			Periodicidade: string(per),
+		})
+		if genErr != nil {
+			erros = append(erros, fmt.Sprintf("cliente %d (%s): %v", cli.ID, cli.Nome, genErr))
+			continue
+		}
+		gerados++
+	}
+
+	return gerados, ignorados, erros
+}
+
+func intervaloVencido(ultimo *time.Time, per models.PeriodicidadeRelatorio, now time.Time) bool {
+	if ultimo == nil {
+		return true
+	}
+	diff := now.Sub(ultimo.UTC())
+	switch per {
+	case models.PeriodicidadeDiario:
+		return diff >= 23*time.Hour
+	case models.PeriodicidadeSemanal:
+		return diff >= 7*24*time.Hour
+	case models.PeriodicidadeQuinzenal:
+		return diff >= 15*24*time.Hour
+	case models.PeriodicidadeMensal:
+		return diff >= 30*24*time.Hour
+	default:
+		return false
+	}
+}
+
+func labelPeriodicidade(per models.PeriodicidadeRelatorio) string {
+	switch per {
+	case models.PeriodicidadeDiario:
+		return "Diário"
+	case models.PeriodicidadeSemanal:
+		return "Semanal"
+	case models.PeriodicidadeQuinzenal:
+		return "Quinzenal"
+	case models.PeriodicidadeMensal:
+		return "Mensal"
+	default:
+		return "Sob Demanda"
+	}
+}

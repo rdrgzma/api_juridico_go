@@ -1,0 +1,21 @@
+package migrations
+
+import "go.laravel.com/db"
+
+var All = []db.Migration{
+	{Name: "0001_01_01_000000_create_users_table", Run: createUsersTable},
+	{Name: "0001_01_01_000001_create_cache_table", Run: createCacheTable},
+	{Name: "0001_01_01_000002_create_jobs_table", Run: createJobsTable},
+	{Name: "2026_12_05_000001_create_clientes_table", Run: createClientesTable},
+	{Name: "2026_12_05_000002_add_role_and_cliente_to_users_table", Run: addRoleAndClienteToUsersTable},
+	{Name: "2026_12_05_000003_create_chaves_table", Run: createChavesTable},
+	{Name: "2026_12_05_000004_create_usos_table", Run: createUsosTable},
+	{Name: "2026_12_05_000005_create_eventos_table", Run: createEventosTable},
+	{Name: "2026_12_05_000006_create_calculos_salvos_table", Run: createCalculosSalvosTable},
+	{Name: "2026_12_05_000007_create_webhooks_table", Run: createWebhooksTable},
+	{Name: "2026_12_05_000008_add_perfil_to_clientes_table", Run: addPerfilToClientesTable},
+	{Name: "2026_12_06_000009_create_planos_table", Run: createPlanosTable},
+	{Name: "2026_12_06_000010_add_crm_fields_and_tokens_table", Run: addCRMFieldsAndTokensTable},
+	{Name: "2026_12_06_000011_create_crm_etapas_table", Run: createCRMEtapasTable},
+	{Name: "2026_12_06_000012_add_relatorios_config_and_table", Run: addRelatoriosConfigAndTable},
+}

@@ -1,0 +1,85 @@
+package models
+
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/auth"
+)
+
+type Plano string
+
+const (
+	PlanoBasico     Plano = "basico"
+	PlanoPro        Plano = "pro"
+	PlanoEnterprise Plano = "enterprise"
+)
+
+type PerfilCliente string
+
+const (
+	PerfilAPI   PerfilCliente = "api"
+	PerfilWeb   PerfilCliente = "web"
+	PerfilAmbos PerfilCliente = "ambos"
+)
+
+type Cliente struct {
+	ID                            int64                  `json:"id"`
+	Nome                          string                 `json:"nome"`
+	Email                         string                 `json:"email"`
+	Empresa                       string                 `json:"empresa" db:",default"`
+	Plano                         Plano                  `json:"plano" db:",default"`
+	Perfil                        PerfilCliente          `json:"perfil" db:",default"`
+	ValorMensalCentavos           int64                  `json:"valor_mensal_centavos" db:",default"`
+	LimiteMensal                  int64                  `json:"limite_mensal" db:",default"`
+	LimitePorMinuto               int64                  `json:"limite_por_minuto" db:",default"`
+	RelatoriosHabilitados         bool                   `json:"relatorios_habilitados"`
+	LimiteRelatoriosMes           int64                  `json:"limite_relatorios_mes"`
+	RelatorioPeriodicidade        PeriodicidadeRelatorio `json:"relatorio_periodicidade" db:",default"`
+	RelatorioHorario              string                 `json:"relatorio_horario" db:",default"`
+	RelatorioProcessosMonitorados string                 `json:"relatorio_processos_monitorados" db:",default"`
+	RelatorioUltimoGeradoEm       *time.Time             `json:"relatorio_ultimo_gerado_em"`
+	Ativo                         bool                   `json:"ativo"`
+	Observacoes                   *string                `json:"observacoes"`
+	CreatedAt                     time.Time              `json:"created_at"`
+	UpdatedAt                     time.Time              `json:"updated_at"`
+
+	Users      []User              `json:"users,omitzero" model:"has_many"`
+	Chaves     []Chave             `json:"chaves,omitzero" model:"has_many"`
+	Usos       []Uso               `json:"usos,omitzero" model:"has_many"`
+	Calculos   []CalculoSalvo      `json:"calculos,omitzero" model:"has_many"`
+	Webhooks   []Webhook           `json:"webhooks,omitzero" model:"has_many"`
+	Relatorios []RelatorioProcesso `json:"relatorios,omitzero" model:"has_many"`
+}
+
+func (Cliente) TableName() string {
+	return "clientes"
+}
+
+func (c Cliente) PerfilNormalizado() PerfilCliente {
+	switch c.Perfil {
+	case PerfilWeb, PerfilAmbos, PerfilAPI:
+		return c.Perfil
+	default:
+		return PerfilAPI
+	}
+}
+
+func (c Cliente) PermiteAPI() bool {
+	p := c.PerfilNormalizado()
+	return p == PerfilAPI || p == PerfilAmbos
+}
+
+func (c Cliente) PermiteWeb() bool {
+	p := c.PerfilNormalizado()
+	return p == PerfilWeb || p == PerfilAmbos
+}
+
+func ManageCliente(cliente *Cliente) auth.Ability[User] {
+	return func(_ context.Context, user *User) error {
+		if user.IsAdmin() {
+			return auth.Allow(true)
+		}
+		return auth.Allow(user.IsCliente() && user.ClienteID != nil && *user.ClienteID == cliente.ID)
+	}
+}

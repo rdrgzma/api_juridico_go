@@ -1,0 +1,25 @@
+package models
+
+import "time"
+
+type PlanoConfig struct {
+	ID                           int64                  `json:"id"`
+	Slug                         string                 `json:"slug"`
+	Nome                         string                 `json:"nome"`
+	Descricao                    *string                `json:"descricao"`
+	PerfilPadrao                 PerfilCliente          `json:"perfil_padrao" db:",default"`
+	ValorMensalCentavos          int64                  `json:"valor_mensal_centavos" db:",default"`
+	LimiteMensal                 int64                  `json:"limite_mensal" db:",default"`
+	LimitePorMinuto              int64                  `json:"limite_por_minuto" db:",default"`
+	IncluiRelatorios             bool                   `json:"inclui_relatorios"`
+	LimiteRelatoriosMes          int64                  `json:"limite_relatorios_mes"`
+	PeriodicidadeRelatorioPadrao PeriodicidadeRelatorio `json:"periodicidade_relatorio_padrao" db:",default"`
+	Ativo                        bool                   `json:"ativo"`
+	Ordem                        int64                  `json:"ordem" db:",default"`
+	CreatedAt                    time.Time              `json:"created_at"`
+	UpdatedAt                    time.Time              `json:"updated_at"`
+}
+
+func (PlanoConfig) TableName() string {
+	return "planos"
+}

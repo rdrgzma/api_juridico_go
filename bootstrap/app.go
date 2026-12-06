@@ -1,0 +1,113 @@
+package bootstrap
+
+import (
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
+
+	"app/commands"
+	"app/database/migrations"
+	"app/database/schema"
+	"app/database/seeders"
+	"app/jobs"
+	"app/listeners"
+	appmw "app/middleware"
+	"app/models"
+	"app/resources"
+	"app/routes"
+	"app/services"
+)
+
+func Options() laravel.Options {
+	return laravel.Options{
+		Routes: laravel.Routes{
+			Web:       routes.Web,
+			API:       routes.API,
+			APIPrefix: "/v1",
+			Bare:      routes.Bare,
+			Channels:  routes.Channels,
+			Health:    "/up",
+		},
+		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Replace(middleware.HandleCORS{
+				Paths:          []string{"v1/*", "api/*", "saude", "openapi.json"},
+				ExposedHeaders: []string{"X-Request-ID", "X-Cota-Limite", "X-Cota-Usada", "X-Cota-Restante", "Retry-After"},
+				MaxAge:         24 * time.Hour,
+			})
+
+			m.API.Append(appmw.APIEnvelope{})
+
+			m.Web.Append(auth.Session[models.User]{})
+
+			m.Web.Append(inertia.Middleware{
+				Share:     share,
+				ErrorPage: "Error",
+			})
+		},
+		Views: resources.Views,
+
+		Drivers:    []db.Driver{sqlite.Driver},
+		Migrations: migrations.All,
+		Schema:     schema.Dumps,
+		Seeders:    seeders.All,
+
+		Commands:  commands.All,
+		Schedule:  commands.Schedule,
+		Listeners: listeners.All,
+		Jobs:      jobs.All,
+
+		Services: laravel.BuildServices(services.New),
+	}
+}
+
+func share(r *web.Request) (inertia.Props, error) {
+	user := models.CurrentUser(r)
+
+	var portalCliente map[string]any
+	if user != nil {
+		if user.ClienteID != nil {
+			if cli, err := model.Find[models.Cliente](r, *user.ClienteID); err == nil {
+				portalCliente = map[string]any{
+					"id":          cli.ID,
+					"nome":        cli.Nome,
+					"plano":       cli.Plano,
+					"perfil":      cli.PerfilNormalizado(),
+					"permite_api": cli.PermiteAPI() || user.IsAdmin(),
+					"permite_web": cli.PermiteWeb() || user.IsAdmin(),
+				}
+			}
+		} else if user.IsAdmin() {
+			portalCliente = map[string]any{
+				"id":          0,
+				"nome":        user.Name,
+				"plano":       "admin",
+				"perfil":      models.PerfilAmbos,
+				"permite_api": true,
+				"permite_web": true,
+			}
+		}
+	}
+
+	return inertia.Props{
+		"name":   config.From(r).App.Name,
+		"status": r.Session().Get("status"),
+		"flash": map[string]any{
+			"toast":        r.Session().Get("toast"),
+			"erro":         r.Session().Get("erro"),
+			"novaChave":    r.Session().Get("novaChave"),
+			"novoTokenCRM": r.Session().Get("novoTokenCRM"),
+		},
+		"auth": map[string]any{
+			"user": user,
+		},
+		"portalCliente": portalCliente,
+	}, nil
+}

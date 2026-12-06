@@ -1,0 +1,229 @@
+package relatorios
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/inertia"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
+
+	"app/actions"
+	"app/handlers/portal/portalctx"
+	"app/models"
+)
+
+type gerarPortalInput struct {
+	Titulo             string `json:"titulo"`
+	NumerosTexto       string `json:"numeros_texto"`
+	OABUF              string `json:"oab_uf"`
+	OABNumero          string `json:"oab_numero"`
+	Modo               string `json:"modo"`
+	IncluirPublicacoes bool   `json:"incluir_publicacoes"`
+}
+
+type configPortalInput struct {
+	Periodicidade      string `json:"periodicidade"`
+	Horario            string `json:"horario"`
+	ProcessosTexto     string `json:"processos_texto"`
+}
+
+func Index(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveCliente(r)
+	if fail != nil {
+		return fail
+	}
+
+	cota, err := actions.ObterCotaRelatoriosMes(r, cliente)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	lista, err := model.Query[models.RelatorioProcesso]().
+		WhereEq("cliente_id", cliente.ID).
+		OrderByDesc("id").
+		Limit(50).
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Portal/Relatorios", inertia.Props{
+		"cliente":              cliente,
+		"cota":                 cota,
+		"processosMonitorados": actions.ParseProcessosMonitorados(cliente.RelatorioProcessosMonitorados),
+		"relatorios":           lista,
+	})
+}
+
+func Store(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveCliente(r)
+	if fail != nil {
+		return fail
+	}
+
+	var input gerarPortalInput
+	_ = r.BindInto(&input)
+
+	numeros := strings.FieldsFunc(input.NumerosTexto, func(ch rune) bool {
+		return ch == '\n' || ch == '\r' || ch == ',' || ch == ';'
+	})
+	incluirPubs := input.IncluirPublicacoes
+
+	record, _, err := actions.GerarRelatorioProcessos(r, cliente, actions.GerarRelatorioInput{
+		Titulo:             input.Titulo,
+		Numeros:            numeros,
+		OABUF:              input.OABUF,
+		OABNumero:          input.OABNumero,
+		Modo:               input.Modo,
+		IncluirPublicacoes: &incluirPubs,
+		Origem:             "web",
+		Periodicidade:      string(models.PeriodicidadeSobDemanda),
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, actions.ErrRelatoriosDesabilitados):
+			r.Session().Flash("erro", "Relatórios de processos não estão habilitados no seu plano atual. Solicite ao administrador o upgrade do plano.")
+		case errors.Is(err, actions.ErrLimiteRelatoriosAtingido):
+			r.Session().Flash("erro", fmt.Sprintf("Você atingiu o limite mensal de %d relatório(s) do seu plano.", cliente.LimiteRelatoriosMes))
+		default:
+			r.Session().Flash("erro", err.Error())
+		}
+		return web.RedirectRoute("portal.relatorios.index")
+	}
+
+	actions.RegistrarEvento(
+		r,
+		models.CurrentUser(r),
+		"relatorio_gerado",
+		fmt.Sprintf("relatorio:%s", record.UUID[:8]),
+		fmt.Sprintf("Relatório '%s' gerado com %d processo(s)", record.Titulo, record.TotalProcessos),
+		r.IP(),
+	)
+
+	r.Session().Flash("toast", fmt.Sprintf("Relatório '%s' gerado com sucesso (%d processo(s)).", record.Titulo, record.TotalProcessos))
+	return web.RedirectRoute("portal.relatorios.index")
+}
+
+func UpdateConfig(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveCliente(r)
+	if fail != nil {
+		return fail
+	}
+
+	var input configPortalInput
+	_ = r.BindInto(&input)
+
+	cliente.RelatorioPeriodicidade = models.NormalizarPeriodicidade(strings.ToLower(strings.TrimSpace(input.Periodicidade)))
+	if h := strings.TrimSpace(input.Horario); h != "" && len(h) <= 10 {
+		cliente.RelatorioHorario = h
+	}
+
+	lista := strings.FieldsFunc(input.ProcessosTexto, func(ch rune) bool {
+		return ch == '\n' || ch == '\r' || ch == ',' || ch == ';'
+	})
+	cliente.RelatorioProcessosMonitorados = actions.SerializeProcessosMonitorados(lista)
+
+	if err := model.Save(r, &cliente); err != nil {
+		return web.Fail(err)
+	}
+
+	actions.RegistrarEvento(
+		r,
+		models.CurrentUser(r),
+		"relatorio_config_atualizada",
+		fmt.Sprintf("cliente:%d", cliente.ID),
+		fmt.Sprintf("Periodicidade de relatórios atualizada para '%s' às %s", cliente.RelatorioPeriodicidade, cliente.RelatorioHorario),
+		r.IP(),
+	)
+
+	r.Session().Flash("toast", "Configuração de periodicidade e processos monitorados salva com sucesso.")
+	return web.RedirectRoute("portal.relatorios.index")
+}
+
+func ShowJSON(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveCliente(r)
+	if fail != nil {
+		return fail
+	}
+
+	record, err := model.Query[models.RelatorioProcesso]().
+		WhereEq("uuid", strings.TrimSpace(r.PathValue("uuid"))).
+		WhereEq("cliente_id", cliente.ID).
+		First(r)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return web.Abort(http.StatusNotFound)
+		}
+		return web.Fail(err)
+	}
+
+	snap, err := actions.ParseRelatorioSnapshot(record)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(map[string]any{
+		"ok":        true,
+		"uuid":      record.UUID,
+		"relatorio": snap,
+	})
+}
+
+func ExportPDF(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveCliente(r)
+	if fail != nil {
+		return fail
+	}
+
+	record, err := model.Query[models.RelatorioProcesso]().
+		WhereEq("uuid", strings.TrimSpace(r.PathValue("uuid"))).
+		WhereEq("cliente_id", cliente.ID).
+		First(r)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return web.Abort(http.StatusNotFound)
+		}
+		return web.Fail(err)
+	}
+
+	snap, err := actions.ParseRelatorioSnapshot(record)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	pdfBytes := actions.RenderRelatorioPDF(record, snap)
+	filename := fmt.Sprintf("relatorio-processos-%s.pdf", record.UUID[:8])
+
+	return web.Attachment(filename, bytes.NewReader(pdfBytes)).
+		WithHeader("Content-Type", "application/pdf")
+}
+
+func Destroy(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveCliente(r)
+	if fail != nil {
+		return fail
+	}
+
+	record, err := model.Query[models.RelatorioProcesso]().
+		WhereEq("uuid", strings.TrimSpace(r.PathValue("uuid"))).
+		WhereEq("cliente_id", cliente.ID).
+		First(r)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return web.Abort(http.StatusNotFound)
+		}
+		return web.Fail(err)
+	}
+
+	if err := model.Delete(r, &record); err != nil {
+		return web.Fail(err)
+	}
+
+	r.Session().Flash("toast", "Relatório removido do histórico.")
+	return web.RedirectRoute("portal.relatorios.index")
+}
