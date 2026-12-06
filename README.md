@@ -49,7 +49,7 @@ Reúne em um único binário Go de alta performance:
 - **`/admin/clientes`** — CRUD de clientes, perfil (`web` / `api` / `ambos`), cota de consultas e relatórios, e **transferência individual de plano**
 - **`/admin/planos`** — CRUD de planos, inclusão e limite mensal de relatórios, propagação para clientes existentes e **transferência em lote entre planos**
 - **`/admin/leads`** — **CRM Kanban** com drag-and-drop, gestão de fluxos/colunas (`Gerenciar Fluxos`), cadastro manual, conversão em cliente (escolhendo plano e perfil), exportação CSV e emissão de tokens de automação (`rj_crm_*`)
-- **`/admin/chaves`**, **`/admin/usos`**, **`/admin/eventos`**, **`/admin/admins`** — Governança global, auditoria e administradores
+- **`/admin/chaves`**, **`/admin/usos`**, **`/admin/proxy`**, **`/admin/eventos`**, **`/admin/admins`** — Governança global, **Proxy Residencial DataImpulse** (com teste de IP ao vivo), auditoria e administradores
 
 ### 4. API REST (`/v1/*`)
 - **API de Clientes (`X-API-Key: rj_live_...` ou `Authorization: Bearer ...`)**:
@@ -191,6 +191,18 @@ LOG_LEVEL=info
 # Opcional: chaves internas para orquestração (formato nome:chave_min_32_chars)
 API_CHAVES=
 API_LIMITE_POR_MINUTO=60
+
+# Opcional: Proxy Residencial DataImpulse (também configurável via painel em /admin/proxy)
+# Modo rotativo porta 823 (econômico, 1 IP residencial BR por requisição):
+CONSULTA_PROXIES=http://SEU_LOGIN__cr.br:SUA_SENHA@gw.dataimpulse.com:823
+# Ou Modo Sticky multi-porta (10000+):
+# CONSULTA_GATEWAY_HOST=gw.dataimpulse.com
+# CONSULTA_GATEWAY_LOGIN=SEU_LOGIN
+# CONSULTA_GATEWAY_SENHA=SUA_SENHA
+# CONSULTA_GATEWAY_PAIS=br
+# CONSULTA_GATEWAY_PORTA_INICIAL=10000
+# CONSULTA_GATEWAY_PORTAS=8
+# CONSULTA_PROXY_PARALELO=2
 ```
 
 Gere a chave da aplicação e inicialize o banco SQLite:

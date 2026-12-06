@@ -124,13 +124,19 @@ func (c *ClienteHTTP) Get(ctx context.Context, endpoint string, params url.Value
 	client := c.clientePadrao
 	if proxyURL != "" {
 		pURL, err := url.Parse(proxyURL)
-		if err == nil {
-			client = &http.Client{
-				Timeout: c.clientePadrao.Timeout,
-				Transport: &http.Transport{
-					Proxy: http.ProxyURL(pURL),
-				},
-			}
+		if err != nil {
+			return nil, fmt.Errorf("proxy url inválida: %w", err)
+		}
+		tr := &http.Transport{
+			Proxy:                 http.ProxyURL(pURL),
+			TLSHandshakeTimeout:   8 * time.Second,
+			ExpectContinueTimeout: 1 * time.Second,
+			DisableKeepAlives:     true,
+		}
+		defer tr.CloseIdleConnections()
+		client = &http.Client{
+			Timeout:   c.clientePadrao.Timeout,
+			Transport: tr,
 		}
 	}
 

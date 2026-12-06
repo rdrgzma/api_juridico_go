@@ -32,6 +32,7 @@ const NAV_ITEMS = [
     { href: '/admin/chaves', label: 'Chaves API' },
     { href: '/admin/leads', label: 'CRM & Laudos' },
     { href: '/admin/usos', label: 'Usos Globais' },
+    { href: '/admin/proxy', label: 'Proxy DataImpulse' },
     { href: '/admin/eventos', label: 'Auditoria' },
     { href: '/admin/admins', label: 'Admins' },
 ];

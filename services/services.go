@@ -27,6 +27,8 @@ type Services struct {
 	Orquestrador *orquestrador.Orquestrador
 	DataJud      *datajud.ClienteDataJud
 	Comunica     *comunica.ClienteComunica
+	ProxyPool    *network.ProxyPool
+	HTTPComunica *network.ClienteHTTP
 	Cache        *jcache.CacheTTL
 	CalcEngine   *calculator.EngineCalculo
 	Coletor      *collectors.WorkerColetor
@@ -44,15 +46,20 @@ func New(env *config.Env, app *laravel.App) Services {
 	userAgentExtra := env.String("CONSULTA_USER_AGENT_EXTRA", "")
 
 	proxies := parseList(env.String("CONSULTA_PROXIES", ""))
+	gwLogin := network.MontarLoginDataImpulse(
+		env.String("CONSULTA_GATEWAY_LOGIN", ""),
+		env.String("CONSULTA_GATEWAY_PAIS", ""),
+		env.String("CONSULTA_GATEWAY_PARAMS", ""),
+	)
 	proxyPool := network.NovoProxyPool(
 		proxies,
 		env.String("CONSULTA_GATEWAY_HOST", ""),
-		env.String("CONSULTA_GATEWAY_LOGIN", ""),
+		gwLogin,
 		env.String("CONSULTA_GATEWAY_SENHA", ""),
 		env.Int("CONSULTA_GATEWAY_PORTA_INICIAL", 10000),
 		env.Int("CONSULTA_GATEWAY_PORTAS", 0),
-		4,
-		16,
+		env.Int("CONSULTA_PROXY_PARALELO", 2),
+		env.Int("CONSULTA_PROXY_MAX_TENTATIVAS", 12),
 	)
 
 	httpDJ := network.NovoClienteHTTP(dataJudTimeout, userAgentExtra)
@@ -79,6 +86,8 @@ func New(env *config.Env, app *laravel.App) Services {
 		Orquestrador: orq,
 		DataJud:      djClient,
 		Comunica:     comClient,
+		ProxyPool:    proxyPool,
+		HTTPComunica: httpCom,
 		Cache:        cacheTTL,
 		CalcEngine:   calcEngine,
 		Coletor:      coletor,

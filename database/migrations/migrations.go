@@ -18,4 +18,5 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000010_add_crm_fields_and_tokens_table", Run: addCRMFieldsAndTokensTable},
 	{Name: "2026_12_06_000011_create_crm_etapas_table", Run: createCRMEtapasTable},
 	{Name: "2026_12_06_000012_add_relatorios_config_and_table", Run: addRelatoriosConfigAndTable},
+	{Name: "2026_12_06_000013_create_configuracoes_proxy_table", Run: createConfiguracoesProxyTable},
 }

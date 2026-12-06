@@ -16,6 +16,7 @@ import (
 	admineventos "app/handlers/admin/eventos"
 	adminleads "app/handlers/admin/leads"
 	adminplanos "app/handlers/admin/planos"
+	adminproxy "app/handlers/admin/proxy"
 	adminusos "app/handlers/admin/usos"
 	"app/handlers/calculadora"
 	"app/handlers/laudos"
@@ -128,6 +129,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	admin.Get("/admins", adminadmins.Index).Name("admin.admins.index")
 	admin.Post("/admins", adminadmins.Store).Name("admin.admins.store")
 	admin.Patch("/admins/{admin}", adminadmins.Toggle).Name("admin.admins.toggle")
+	admin.Get("/proxy", adminproxy.Show).Name("admin.proxy.show")
+	admin.Put("/proxy", adminproxy.Update).Name("admin.proxy.update")
+	admin.Post("/proxy/testar", adminproxy.Test).Timeout(30 * time.Second).Name("admin.proxy.test")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

@@ -43,8 +43,11 @@ func Options() laravel.Options {
 				MaxAge:         24 * time.Hour,
 			})
 
+			proxySync := &appmw.ProxySync{}
+			m.API.Append(proxySync)
 			m.API.Append(appmw.APIEnvelope{})
 
+			m.Web.Append(proxySync)
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{
