@@ -74,15 +74,26 @@ func Store(r *web.Request) *web.Response {
 	})
 	incluirPubs := input.IncluirPublicacoes
 
+	user := models.CurrentUser(r)
+	autorNome, autorEmail := "", ""
+	if user != nil {
+		autorNome = user.Name
+		autorEmail = user.Email
+	}
+
 	record, _, err := actions.GerarRelatorioProcessos(r, cliente, actions.GerarRelatorioInput{
-		Titulo:             input.Titulo,
-		Numeros:            numeros,
-		OABUF:              input.OABUF,
-		OABNumero:          input.OABNumero,
-		Modo:               input.Modo,
-		IncluirPublicacoes: &incluirPubs,
-		Origem:             "web",
-		Periodicidade:      string(models.PeriodicidadeSobDemanda),
+		Titulo:              input.Titulo,
+		Numeros:             numeros,
+		OABUF:               input.OABUF,
+		OABNumero:           input.OABNumero,
+		Modo:                input.Modo,
+		IncluirPublicacoes:  &incluirPubs,
+		Origem:              "web",
+		Periodicidade:       string(models.PeriodicidadeSobDemanda),
+		GeradoPorNome:       autorNome,
+		GeradoPorEmail:      autorEmail,
+		EscritorioNome:      cliente.WhitelabelNome,
+		EscritorioCabecalho: cliente.WhitelabelCabecalho,
 	})
 	if err != nil {
 		switch {
@@ -166,6 +177,28 @@ func ShowJSON(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if snap.EscritorioNome == "" {
+		if strings.TrimSpace(cliente.WhitelabelNome) != "" {
+			snap.EscritorioNome = cliente.WhitelabelNome
+		} else if strings.TrimSpace(cliente.Empresa) != "" {
+			snap.EscritorioNome = cliente.Empresa
+		} else {
+			snap.EscritorioNome = cliente.Nome
+		}
+	}
+	if snap.EscritorioCabecalho == "" && strings.TrimSpace(cliente.WhitelabelCabecalho) != "" {
+		snap.EscritorioCabecalho = cliente.WhitelabelCabecalho
+	}
+	if snap.GeradoPorNome == "" || snap.GeradoPorEmail == "" {
+		if user := models.CurrentUser(r); user != nil {
+			if snap.GeradoPorNome == "" {
+				snap.GeradoPorNome = user.Name
+			}
+			if snap.GeradoPorEmail == "" {
+				snap.GeradoPorEmail = user.Email
+			}
+		}
+	}
 
 	return web.JSON(map[string]any{
 		"ok":        true,
@@ -194,6 +227,28 @@ func ExportPDF(r *web.Request) *web.Response {
 	snap, err := actions.ParseRelatorioSnapshot(record)
 	if err != nil {
 		return web.Fail(err)
+	}
+	if snap.EscritorioNome == "" {
+		if strings.TrimSpace(cliente.WhitelabelNome) != "" {
+			snap.EscritorioNome = cliente.WhitelabelNome
+		} else if strings.TrimSpace(cliente.Empresa) != "" {
+			snap.EscritorioNome = cliente.Empresa
+		} else {
+			snap.EscritorioNome = cliente.Nome
+		}
+	}
+	if snap.EscritorioCabecalho == "" && strings.TrimSpace(cliente.WhitelabelCabecalho) != "" {
+		snap.EscritorioCabecalho = cliente.WhitelabelCabecalho
+	}
+	if snap.GeradoPorNome == "" || snap.GeradoPorEmail == "" {
+		if user := models.CurrentUser(r); user != nil {
+			if snap.GeradoPorNome == "" {
+				snap.GeradoPorNome = user.Name
+			}
+			if snap.GeradoPorEmail == "" {
+				snap.GeradoPorEmail = user.Email
+			}
+		}
 	}
 
 	pdfBytes := actions.RenderRelatorioPDF(record, snap)

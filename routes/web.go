@@ -23,6 +23,7 @@ import (
 	"app/handlers/calculadora"
 	"app/handlers/laudos"
 	portalcalculos "app/handlers/portal/calculos"
+	portalcadastros "app/handlers/portal/cadastros"
 	portalagenda "app/handlers/portal/agenda"
 	portalchaves "app/handlers/portal/chaves"
 	portaldashboard "app/handlers/portal/dashboard"
@@ -97,6 +98,19 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Get("/perfil", portalperfil.Show).Name("portal.perfil.show")
 	portal.Put("/perfil", portalperfil.Update).Name("portal.perfil.update")
 	portal.Get("/faturas", portalfaturas.Index).Name("portal.faturas.index")
+	portal.Get("/clientes-adv", portalcadastros.ClientesIndex).Name("portal.clientes_adv.index")
+	portal.Post("/clientes-adv", portalcadastros.ClientesStore).Name("portal.clientes_adv.store")
+	portal.Put("/clientes-adv/{clienteAdv}", portalcadastros.ClientesUpdate).Name("portal.clientes_adv.update")
+	portal.Delete("/clientes-adv/{clienteAdv}", portalcadastros.ClientesDestroy).Name("portal.clientes_adv.destroy")
+	portal.Get("/processos", portalcadastros.ProcessosIndex).Name("portal.processos.index")
+	portal.Post("/processos", portalcadastros.ProcessosStore).Name("portal.processos.store")
+	portal.Get("/processos/{processo}", portalcadastros.ProcessosShow).Name("portal.processos.show")
+	portal.Put("/processos/{processo}", portalcadastros.ProcessosUpdate).Name("portal.processos.update")
+	portal.Delete("/processos/{processo}", portalcadastros.ProcessosDestroy).Name("portal.processos.destroy")
+	portal.Post("/processos/{processo}/sincronizar", portalcadastros.SincronizarMovimentacoes).Timeout(25 * time.Second).Name("portal.processos.sincronizar")
+	portal.Post("/processos/{processo}/movimentacoes", portalcadastros.StoreMovimentacao).Name("portal.processos.movimentacoes.store")
+	portal.Post("/processos/{processo}/comentarios", portalcadastros.StoreComentario).Name("portal.processos.comentarios.store")
+	portal.Delete("/processos/comentarios/{comentario}", portalcadastros.DestroyComentario).Name("portal.processos.comentarios.destroy")
 	portal.Get("/documentacao", portaldocs.Show).Name("portal.docs.show")
 
 	// Área Web do Cliente (/portal/web) — todos os recursos da API integrados no painel visual

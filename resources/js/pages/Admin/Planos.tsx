@@ -21,6 +21,7 @@ interface PlanoRow {
     inclui_equipe_whitelabel: boolean;
     inclui_agenda: boolean;
     agenda_multiplos_colaboradores: boolean;
+    inclui_cadastros_juridicos: boolean;
     ativo: boolean;
     ordem: number;
     total_clientes: number;
@@ -62,6 +63,7 @@ export default function Planos({ planos }: Props) {
         inclui_equipe_whitelabel: true,
         inclui_agenda: true,
         agenda_multiplos_colaboradores: false,
+        inclui_cadastros_juridicos: true,
         ordem: planos.length + 1,
         ativo: true,
         aplicar_aos_clientes: false,
@@ -83,6 +85,7 @@ export default function Planos({ planos }: Props) {
             inclui_equipe_whitelabel: true,
             inclui_agenda: true,
             agenda_multiplos_colaboradores: false,
+            inclui_cadastros_juridicos: true,
             ordem: planos.length + 1,
             ativo: true,
             aplicar_aos_clientes: false,
@@ -106,6 +109,7 @@ export default function Planos({ planos }: Props) {
             inclui_equipe_whitelabel: Boolean(p.inclui_equipe_whitelabel),
             inclui_agenda: Boolean(p.inclui_agenda),
             agenda_multiplos_colaboradores: Boolean(p.agenda_multiplos_colaboradores),
+            inclui_cadastros_juridicos: Boolean(p.inclui_cadastros_juridicos),
             ordem: p.ordem,
             ativo: p.ativo,
             aplicar_aos_clientes: false,
@@ -295,6 +299,12 @@ export default function Planos({ planos }: Props) {
                                                             ? 'Incluída (multi-colaboradores)'
                                                             : 'Incluída (1 agenda na conta)'
                                                         : 'Não incluída'}
+                                                </span>
+                                            </p>
+                                            <p className="mt-0.5 text-[11px] font-medium text-slate-700">
+                                                Cadastros (Clientes &amp; Processos):{' '}
+                                                <span className={p.inclui_cadastros_juridicos ? 'text-emerald-700' : 'text-slate-400'}>
+                                                    {p.inclui_cadastros_juridicos ? 'Incluído' : 'Não incluído'}
                                                 </span>
                                             </p>
                                         </div>
@@ -567,6 +577,20 @@ export default function Planos({ planos }: Props) {
                                             Permitir várias agendas por colaborador (desmarcado = apenas 1 agenda na conta)
                                         </label>
                                     )}
+                                </div>
+
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.inclui_cadastros_juridicos}
+                                            onChange={(e) =>
+                                                form.setData('inclui_cadastros_juridicos', e.target.checked)
+                                            }
+                                            className="rounded border-slate-300"
+                                        />
+                                        Incluir Cadastros Jurídicos (Clientes do Escritório, Processos por CPF/CNPJ, Histórico e Comentários)
+                                    </label>
                                 </div>
 
                                 {editando && editando.total_clientes > 0 && (

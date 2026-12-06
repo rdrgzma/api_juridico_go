@@ -42,6 +42,10 @@ type Cliente struct {
 	EquipeWhitelabelHabilitado    bool                   `json:"equipe_whitelabel_habilitado"`
 	AgendaHabilitada              bool                   `json:"agenda_habilitada"`
 	AgendaMultiplosColaboradores  bool                   `json:"agenda_multiplos_colaboradores"`
+	CadastrosJuridicosHabilitado  bool                   `json:"cadastros_juridicos_habilitado"`
+	WhitelabelNome                string                 `json:"whitelabel_nome" db:",default"`
+	WhitelabelCabecalho           string                 `json:"whitelabel_cabecalho" db:",default"`
+	WhitelabelLogoURL             string                 `json:"whitelabel_logo_url" db:",default"`
 	BillingProvider               string                 `json:"billing_provider" db:",default"`
 	BillingCustomerID             string                 `json:"billing_customer_id" db:",default"`
 	BillingSubscriptionID         string                 `json:"billing_subscription_id" db:",default"`

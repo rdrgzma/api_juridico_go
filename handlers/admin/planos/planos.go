@@ -32,6 +32,7 @@ type planoRow struct {
 	IncluiEquipeWhitelabel       bool    `json:"inclui_equipe_whitelabel" db:"inclui_equipe_whitelabel"`
 	IncluiAgenda                 bool    `json:"inclui_agenda" db:"inclui_agenda"`
 	AgendaMultiplosColaboradores bool    `json:"agenda_multiplos_colaboradores" db:"agenda_multiplos_colaboradores"`
+	IncluiCadastrosJuridicos     bool    `json:"inclui_cadastros_juridicos" db:"inclui_cadastros_juridicos"`
 	Ativo                        bool    `json:"ativo" db:"ativo"`
 	Ordem                        int64   `json:"ordem" db:"ordem"`
 	TotalClientes                int64   `json:"total_clientes" db:"total_clientes"`
@@ -53,6 +54,7 @@ type StorePlano struct {
 	IncluiEquipeWhitelabel       bool   `json:"inclui_equipe_whitelabel"`
 	IncluiAgenda                 bool   `json:"inclui_agenda"`
 	AgendaMultiplosColaboradores bool   `json:"agenda_multiplos_colaboradores"`
+	IncluiCadastrosJuridicos     bool   `json:"inclui_cadastros_juridicos"`
 	Ordem                        int64  `json:"ordem"`
 	Ativo                        bool   `json:"ativo"`
 	AplicarAosClientes           bool   `json:"aplicar_aos_clientes"`
@@ -82,7 +84,7 @@ func Index(r *web.Request) *web.Response {
 		SELECT p.id, p.slug, p.nome, p.descricao, p.perfil_padrao,
 		       p.valor_mensal_centavos, p.limite_mensal, p.limite_por_minuto,
 		       p.inclui_relatorios, p.limite_relatorios_mes, p.periodicidade_relatorio_padrao,
-		       p.inclui_equipe_whitelabel, p.inclui_agenda, p.agenda_multiplos_colaboradores,
+		       p.inclui_equipe_whitelabel, p.inclui_agenda, p.agenda_multiplos_colaboradores, p.inclui_cadastros_juridicos,
 		       p.ativo, p.ordem,
 		       (SELECT COUNT(*) FROM clientes c WHERE c.plano = p.slug) AS total_clientes,
 		       (SELECT COUNT(*) FROM clientes c WHERE c.plano = p.slug AND c.ativo = 1) AS clientes_ativos,
@@ -147,6 +149,7 @@ func Store(r *web.Request) *web.Response {
 		IncluiEquipeWhitelabel:       form.IncluiEquipeWhitelabel,
 		IncluiAgenda:                 form.IncluiAgenda,
 		AgendaMultiplosColaboradores: form.AgendaMultiplosColaboradores,
+		IncluiCadastrosJuridicos:     form.IncluiCadastrosJuridicos,
 		Ativo:                        form.Ativo,
 		Ordem:                        form.Ordem,
 	}
@@ -203,6 +206,7 @@ func Update(r *web.Request) *web.Response {
 	plano.IncluiEquipeWhitelabel = form.IncluiEquipeWhitelabel
 	plano.IncluiAgenda = form.IncluiAgenda
 	plano.AgendaMultiplosColaboradores = form.AgendaMultiplosColaboradores
+	plano.IncluiCadastrosJuridicos = form.IncluiCadastrosJuridicos
 	if form.IncluiRelatorios {
 		plano.LimiteRelatoriosMes = max(int64(0), form.LimiteRelatoriosMes)
 	} else {
@@ -226,11 +230,13 @@ func Update(r *web.Request) *web.Response {
 			SET valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 			    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
 			    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
+			    cadastros_juridicos_habilitado = ?,
 			    updated_at = ?
 			WHERE plano = ?
 		`, plano.ValorMensalCentavos, plano.LimiteMensal, plano.LimitePorMinuto,
 			plano.IncluiRelatorios, plano.LimiteRelatoriosMes, plano.PeriodicidadeRelatorioPadrao,
 			plano.IncluiEquipeWhitelabel, plano.IncluiAgenda, plano.AgendaMultiplosColaboradores,
+			plano.IncluiCadastrosJuridicos,
 			now, plano.Slug)
 		if err != nil {
 			return web.Fail(err)

@@ -21,6 +21,7 @@ interface PlanoOption {
     inclui_equipe_whitelabel: boolean;
     inclui_agenda: boolean;
     agenda_multiplos_colaboradores: boolean;
+    inclui_cadastros_juridicos: boolean;
     ativo: boolean;
 }
 
@@ -41,6 +42,7 @@ interface ClienteRow {
     equipe_whitelabel_habilitado: boolean;
     agenda_habilitada: boolean;
     agenda_multiplos_colaboradores: boolean;
+    cadastros_juridicos_habilitado: boolean;
     ativo: boolean;
     observacoes: string | null;
     chaves_ativas: number;
@@ -111,6 +113,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         inclui_equipe_whitelabel: false,
         inclui_agenda: false,
         agenda_multiplos_colaboradores: false,
+        inclui_cadastros_juridicos: false,
     };
 
     const form = useForm({
@@ -129,6 +132,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         equipe_whitelabel_habilitado: Boolean(planoDefault.inclui_equipe_whitelabel),
         agenda_habilitada: Boolean(planoDefault.inclui_agenda),
         agenda_multiplos_colaboradores: Boolean(planoDefault.agenda_multiplos_colaboradores),
+        cadastros_juridicos_habilitado: Boolean(planoDefault.inclui_cadastros_juridicos),
         ativo: true,
         observacoes: '',
         senha_portal: '',
@@ -152,6 +156,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             equipe_whitelabel_habilitado: Boolean(planoDefault.inclui_equipe_whitelabel),
             agenda_habilitada: Boolean(planoDefault.inclui_agenda),
             agenda_multiplos_colaboradores: Boolean(planoDefault.agenda_multiplos_colaboradores),
+            cadastros_juridicos_habilitado: Boolean(planoDefault.inclui_cadastros_juridicos),
             ativo: true,
             observacoes: '',
             senha_portal: '',
@@ -177,6 +182,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             equipe_whitelabel_habilitado: Boolean(c.equipe_whitelabel_habilitado),
             agenda_habilitada: Boolean(c.agenda_habilitada),
             agenda_multiplos_colaboradores: Boolean(c.agenda_multiplos_colaboradores),
+            cadastros_juridicos_habilitado: Boolean(c.cadastros_juridicos_habilitado),
             ativo: c.ativo,
             observacoes: c.observacoes ?? '',
             senha_portal: '',
@@ -200,6 +206,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                 equipe_whitelabel_habilitado: Boolean(encontrado.inclui_equipe_whitelabel),
                 agenda_habilitada: Boolean(encontrado.inclui_agenda),
                 agenda_multiplos_colaboradores: Boolean(encontrado.agenda_multiplos_colaboradores),
+                cadastros_juridicos_habilitado: Boolean(encontrado.inclui_cadastros_juridicos),
             });
             return;
         }
@@ -694,6 +701,19 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                             Várias agendas por colaborador (desmarcado = apenas 1 agenda na conta)
                                         </label>
                                     )}
+                                </div>
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:col-span-2">
+                                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.cadastros_juridicos_habilitado}
+                                            onChange={(e) =>
+                                                form.setData('cadastros_juridicos_habilitado', e.target.checked)
+                                            }
+                                            className="rounded border-slate-300"
+                                        />
+                                        Habilitar Cadastros Jurídicos (Clientes do Escritório, Processos por CPF/CNPJ e Comentários)
+                                    </label>
                                 </div>
                                 <div className="sm:col-span-2">
                                     <label className="block text-xs font-medium text-slate-700">

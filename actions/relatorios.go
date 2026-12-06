@@ -45,9 +45,13 @@ type GerarRelatorioInput struct {
 	DiasOAB            int      `json:"dias_oab"`
 	Modo               string   `json:"modo"`
 	IncluirPublicacoes *bool    `json:"incluir_publicacoes"`
-	Origem             string   `json:"origem"`
-	Periodicidade      string   `json:"periodicidade"`
-	IgnorarCotaAdmin   bool     `json:"-"`
+	Origem              string   `json:"origem"`
+	Periodicidade       string   `json:"periodicidade"`
+	GeradoPorNome       string   `json:"-"`
+	GeradoPorEmail      string   `json:"-"`
+	EscritorioNome      string   `json:"-"`
+	EscritorioCabecalho string   `json:"-"`
+	IgnorarCotaAdmin    bool     `json:"-"`
 }
 
 type ItemProcessoRelatorio struct {
@@ -59,11 +63,15 @@ type ItemProcessoRelatorio struct {
 }
 
 type RelatorioSnapshot struct {
-	UUID               string                  `json:"uuid"`
-	Titulo             string                  `json:"titulo"`
-	ClienteNome        string                  `json:"cliente_nome"`
-	ClienteEmpresa     string                  `json:"cliente_empresa"`
-	Origem             string                  `json:"origem"`
+	UUID                string                  `json:"uuid"`
+	Titulo              string                  `json:"titulo"`
+	ClienteNome         string                  `json:"cliente_nome"`
+	ClienteEmpresa      string                  `json:"cliente_empresa"`
+	EscritorioNome      string                  `json:"escritorio_nome,omitempty"`
+	EscritorioCabecalho string                  `json:"escritorio_cabecalho,omitempty"`
+	GeradoPorNome       string                  `json:"gerado_por_nome,omitempty"`
+	GeradoPorEmail      string                  `json:"gerado_por_email,omitempty"`
+	Origem              string                  `json:"origem"`
 	Periodicidade      string                  `json:"periodicidade"`
 	GeradoEm           string                  `json:"gerado_em"`
 	TotalProcessos     int                     `json:"total_processos"`
@@ -269,13 +277,32 @@ func GerarRelatorioProcessos(
 		})
 	}
 
+	escritorio := strings.TrimSpace(input.EscritorioNome)
+	if escritorio == "" {
+		escritorio = strings.TrimSpace(cliente.WhitelabelNome)
+	}
+	if escritorio == "" {
+		escritorio = strings.TrimSpace(cliente.Empresa)
+	}
+	if escritorio == "" {
+		escritorio = cliente.Nome
+	}
+	cabecalho := strings.TrimSpace(input.EscritorioCabecalho)
+	if cabecalho == "" {
+		cabecalho = strings.TrimSpace(cliente.WhitelabelCabecalho)
+	}
+
 	id := uuid.NewString()
 	snap := RelatorioSnapshot{
-		UUID:               id,
-		Titulo:             titulo,
-		ClienteNome:        cliente.Nome,
-		ClienteEmpresa:     cliente.Empresa,
-		Origem:             origem,
+		UUID:                id,
+		Titulo:              titulo,
+		ClienteNome:         cliente.Nome,
+		ClienteEmpresa:      cliente.Empresa,
+		EscritorioNome:      escritorio,
+		EscritorioCabecalho: cabecalho,
+		GeradoPorNome:       strings.TrimSpace(input.GeradoPorNome),
+		GeradoPorEmail:      strings.TrimSpace(input.GeradoPorEmail),
+		Origem:              origem,
 		Periodicidade:      periodicidade,
 		GeradoEm:           now.Format(time.RFC3339),
 		TotalProcessos:     len(itens),
@@ -324,18 +351,44 @@ func RenderRelatorioPDF(record models.RelatorioProcesso, snap RelatorioSnapshot)
 	footer := fmt.Sprintf("Robô Jurídico · Relatório %s · Gerado em %s", record.UUID[:8], geradoBR)
 	doc := pdf.New(footer)
 
-	sub := fmt.Sprintf("%s%s · Periodicidade: %s · Gerado em %s",
-		snap.ClienteNome,
-		func() string {
-			if snap.ClienteEmpresa != "" {
-				return " (" + snap.ClienteEmpresa + ")"
-			}
-			return ""
-		}(),
+	escritorio := strings.TrimSpace(snap.EscritorioNome)
+	if escritorio == "" {
+		if strings.TrimSpace(snap.ClienteEmpresa) != "" {
+			escritorio = snap.ClienteEmpresa
+		} else {
+			escritorio = snap.ClienteNome
+		}
+	}
+
+	sub := fmt.Sprintf("Periodicidade: %s · Emitido em %s · Código: %s",
 		strings.ToUpper(snap.Periodicidade),
 		geradoBR,
+		record.UUID[:8],
 	)
-	doc.HeaderBanner(snap.Titulo, sub)
+
+	var metaLines []string
+	if escritorio != "" {
+		escLine := "Escritório: " + escritorio
+		if strings.TrimSpace(snap.EscritorioCabecalho) != "" {
+			escLine += " — " + strings.TrimSpace(snap.EscritorioCabecalho)
+		}
+		metaLines = append(metaLines, escLine)
+	}
+	if strings.TrimSpace(snap.GeradoPorNome) != "" || strings.TrimSpace(snap.GeradoPorEmail) != "" {
+		autor := strings.TrimSpace(snap.GeradoPorNome)
+		if strings.TrimSpace(snap.GeradoPorEmail) != "" {
+			if autor != "" {
+				autor += " (" + strings.TrimSpace(snap.GeradoPorEmail) + ")"
+			} else {
+				autor = strings.TrimSpace(snap.GeradoPorEmail)
+			}
+		}
+		metaLines = append(metaLines, "Gerado por: "+autor)
+	} else if snap.ClienteNome != "" {
+		metaLines = append(metaLines, "Titular da Conta: "+snap.ClienteNome)
+	}
+
+	doc.HeaderBanner(snap.Titulo, sub, metaLines...)
 
 	doc.SummaryCards([][2]string{
 		{"Processos Consultados", fmt.Sprintf("%d", snap.TotalProcessos)},

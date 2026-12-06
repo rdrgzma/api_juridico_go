@@ -1,0 +1,592 @@
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
+import PortalLayout from '../../layouts/PortalLayout';
+
+interface ProcessoDetalheData {
+    id: number;
+    cliente_advogado_id: number | null;
+    cpf_cnpj_vinculado: string;
+    numero_cnj: string;
+    tribunal: string;
+    titulo: string;
+    fase: string;
+    observacoes: string;
+    ultimo_sincronizado_em: string | null;
+}
+
+interface ClienteVinculado {
+    id: number;
+    nome: string;
+    cpf_cnpj: string;
+    email: string;
+    telefone: string;
+}
+
+interface MovimentacaoRow {
+    id: number;
+    data_formatada: string;
+    tipo: string;
+    descricao: string;
+    complemento: string;
+    orgao: string;
+    fonte: string;
+}
+
+interface ComentarioRow {
+    id: number;
+    movimentacao_id: number | null;
+    autor_nome: string;
+    autor_email: string;
+    comentario: string;
+    created_at: string;
+}
+
+interface ClienteOpt {
+    id: number;
+    nome: string;
+    cpf_cnpj: string;
+}
+
+interface Props {
+    processo: ProcessoDetalheData;
+    clienteVinculado: ClienteVinculado | null;
+    movimentacoes: MovimentacaoRow[];
+    comentarios: ComentarioRow[];
+    clientesOpts: ClienteOpt[];
+    permiteAgenda: boolean;
+}
+
+function isAudiencia(m: MovimentacaoRow): boolean {
+    const text = `${m.tipo} ${m.descricao} ${m.complemento}`
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+    return /(audiencia|conciliacao|instrucao|julgamento|sessao|pericia)/.test(text);
+}
+
+function extractDateTime(m: MovimentacaoRow): string {
+    const full = `${m.complemento} ${m.descricao} ${m.data_formatada}`;
+    const d = full.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    const t = full.match(/(\d{2}):(\d{2})/);
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d ? d[3] : now.getFullYear()}-${d ? d[2] : pad(now.getMonth() + 1)}-${d ? d[1] : pad(now.getDate())}T${t ? t[1] : '09'}:${t ? t[2] : '00'}`;
+}
+
+export default function ProcessoDetalhe({
+    processo,
+    clienteVinculado,
+    movimentacoes,
+    comentarios,
+    clientesOpts,
+    permiteAgenda,
+}: Props) {
+    const [syncing, setSyncing] = useState(false);
+    const [syncElapsed, setSyncElapsed] = useState(0);
+    const [searchMov, setSearchMov] = useState('');
+    const [onlyAudiencias, setOnlyAudiencias] = useState('');
+    const [agendaModal, setAgendaModal] = useState<{
+        titulo: string;
+        tipo: string;
+        numero_processo: string;
+        tribunal: string;
+        local_ou_link: string;
+        descricao: string;
+        inicio_em: string;
+    } | null>(null);
+
+    useEffect(() => {
+        if (!syncing) {
+            setSyncElapsed(0);
+            return;
+        }
+        const start = Date.now();
+        const id = window.setInterval(() => setSyncElapsed(Date.now() - start), 100);
+        return () => window.clearInterval(id);
+    }, [syncing]);
+
+    const vincForm = useForm({
+        numero_cnj: processo.numero_cnj,
+        tribunal: processo.tribunal,
+        titulo: processo.titulo,
+        fase: processo.fase,
+        cliente_advogado_id: processo.cliente_advogado_id ?? '',
+        cpf_cnpj_vinculado: processo.cpf_cnpj_vinculado || '',
+        observacoes: processo.observacoes || '',
+    });
+
+    const movForm = useForm({
+        data_formatada: new Date().toISOString().slice(0, 10),
+        tipo: 'andamento',
+        descricao: '',
+        complemento: '',
+        orgao: '',
+    });
+
+    const comForm = useForm({
+        movimentacao_id: null as number | null,
+        comentario: '',
+    });
+
+    const filteredMovs = useMemo(
+        () =>
+            movimentacoes.filter((m) => {
+                if (onlyAudiencias === '1' && !isAudiencia(m)) return false;
+                return matchesSearch(searchMov, [
+                    m.data_formatada,
+                    m.tipo,
+                    m.descricao,
+                    m.complemento,
+                    m.orgao,
+                ]);
+            }),
+        [movimentacoes, searchMov, onlyAudiencias],
+    );
+
+    function handleSync() {
+        setSyncing(true);
+        router.post(
+            `/portal/processos/${processo.id}/sincronizar`,
+            {},
+            {
+                onFinish: () => setSyncing(false),
+            },
+        );
+    }
+
+    function handleVincSave(e: FormEvent) {
+        e.preventDefault();
+        router.put(`/portal/processos/${processo.id}`, {
+            ...vincForm.data,
+            cliente_advogado_id: vincForm.data.cliente_advogado_id
+                ? Number(vincForm.data.cliente_advogado_id)
+                : null,
+        });
+    }
+
+    function handleAddMov(e: FormEvent) {
+        e.preventDefault();
+        movForm.post(`/portal/processos/${processo.id}/movimentacoes`, {
+            onSuccess: () => movForm.reset('descricao', 'complemento', 'orgao'),
+        });
+    }
+
+    function handleAddComentario(e: FormEvent) {
+        e.preventDefault();
+        comForm.post(`/portal/processos/${processo.id}/comentarios`, {
+            onSuccess: () => comForm.setData({ movimentacao_id: null, comentario: '' }),
+        });
+    }
+
+    function handleSaveAgenda(e: FormEvent) {
+        e.preventDefault();
+        if (!agendaModal) return;
+        router.post(
+            '/portal/agenda',
+            { ...agendaModal, origem: 'movimentacao' },
+            { onSuccess: () => setAgendaModal(null) },
+        );
+    }
+
+    return (
+        <>
+            <Head title={`${processo.numero_cnj} — Carteira de Processos`} />
+
+            <PortalLayout
+                title={`Processo ${processo.numero_cnj}`}
+                subtitle={`${processo.tribunal || 'CNJ'} · ${processo.titulo || 'Histórico de movimentações, comentários e agendamento direto.'}`}
+            >
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <Link
+                        href="/portal/processos"
+                        className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                        ← Voltar à Carteira
+                    </Link>
+                    <button
+                        type="button"
+                        disabled={syncing}
+                        onClick={handleSync}
+                        className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+                    >
+                        {syncing && (
+                            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                        )}
+                        <span>
+                            {syncing
+                                ? `Sincronizando DataJud + DJEN... (${(syncElapsed / 1000).toFixed(1)}s)`
+                                : 'Sincronizar Movimentações (DataJud + DJEN)'}
+                        </span>
+                    </button>
+                </div>
+
+                {/* Card Vínculo Cliente por CPF/CNPJ */}
+                <form
+                    onSubmit={handleVincSave}
+                    className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-sm font-semibold text-slate-900">
+                            Cliente Vinculado {clienteVinculado ? `— ${clienteVinculado.nome}` : ''}
+                        </h2>
+                        {processo.ultimo_sincronizado_em && (
+                            <span className="text-[11px] text-slate-400">
+                                Última sincronização:{' '}
+                                {new Date(processo.ultimo_sincronizado_em).toLocaleString('pt-BR')}
+                            </span>
+                        )}
+                    </div>
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-12">
+                        <div className="sm:col-span-5">
+                            <label className="block text-[11px] font-medium text-slate-600">
+                                Selecionar Cliente
+                            </label>
+                            <select
+                                value={vincForm.data.cliente_advogado_id}
+                                onChange={(e) => vincForm.setData('cliente_advogado_id', e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            >
+                                <option value="">Vincular automaticamente pelo CPF/CNPJ</option>
+                                {clientesOpts.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                        {c.nome} {c.cpf_cnpj ? `(${c.cpf_cnpj})` : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="sm:col-span-4">
+                            <label className="block text-[11px] font-medium text-slate-600">
+                                CPF / CNPJ para Vínculo
+                            </label>
+                            <input
+                                type="text"
+                                value={vincForm.data.cpf_cnpj_vinculado}
+                                onChange={(e) => vincForm.setData('cpf_cnpj_vinculado', e.target.value)}
+                                placeholder="000.000.000-00"
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
+                            />
+                        </div>
+                        <div className="flex items-end sm:col-span-3">
+                            <button
+                                type="submit"
+                                className="w-full rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                            >
+                                Salvar Vínculo
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                    {/* Histórico de Movimentações */}
+                    <div className="space-y-4 lg:col-span-7">
+                        <form
+                            onSubmit={handleAddMov}
+                            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                        >
+                            <h3 className="text-xs font-semibold text-slate-900">
+                                Registrar Movimentação Manual
+                            </h3>
+                            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                <input
+                                    type="date"
+                                    value={movForm.data.data_formatada}
+                                    onChange={(e) => movForm.setData('data_formatada', e.target.value)}
+                                    className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                                />
+                                <input
+                                    type="text"
+                                    required
+                                    value={movForm.data.descricao}
+                                    onChange={(e) => movForm.setData('descricao', e.target.value)}
+                                    placeholder="Ex: Audiência de Conciliação designada"
+                                    className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:col-span-2"
+                                />
+                            </div>
+                            <div className="mt-2 flex gap-2">
+                                <input
+                                    type="text"
+                                    value={movForm.data.complemento}
+                                    onChange={(e) => movForm.setData('complemento', e.target.value)}
+                                    placeholder="Detalhes / observações da movimentação (opcional)"
+                                    className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={movForm.processing}
+                                    className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                                >
+                                    Adicionar
+                                </button>
+                            </div>
+                        </form>
+
+                        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                            <TableToolbar
+                                search={searchMov}
+                                onSearchChange={setSearchMov}
+                                placeholder="Filtrar movimentações..."
+                                filters={[
+                                    {
+                                        key: 'aud',
+                                        label: 'Exibir',
+                                        value: onlyAudiencias,
+                                        onChange: setOnlyAudiencias,
+                                        options: [{ value: '1', label: 'Somente Audiências' }],
+                                    },
+                                ]}
+                                totalCount={movimentacoes.length}
+                                filteredCount={filteredMovs.length}
+                            />
+                            <div className="max-h-[600px] space-y-2.5 overflow-y-auto p-4">
+                                {filteredMovs.length === 0 ? (
+                                    <p className="py-6 text-center text-xs text-slate-500">
+                                        Nenhuma movimentação registrada ainda. Clique em &ldquo;Sincronizar Movimentações&rdquo; acima.
+                                    </p>
+                                ) : (
+                                    filteredMovs.map((m) => {
+                                        const ehAud = isAudiencia(m);
+                                        return (
+                                            <div
+                                                key={m.id}
+                                                className={`rounded-xl border p-3 text-xs ${
+                                                    ehAud
+                                                        ? 'border-rose-200 bg-rose-50/50'
+                                                        : 'border-slate-200 bg-slate-50/60'
+                                                }`}
+                                            >
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span className="font-semibold text-slate-900">
+                                                        {m.data_formatada} · {m.descricao}
+                                                    </span>
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium uppercase text-slate-600">
+                                                            {m.fonte || 'manual'}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                comForm.setData('movimentacao_id', m.id)
+                                                            }
+                                                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                                        >
+                                                            Comentar
+                                                        </button>
+                                                        {permiteAgenda && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setAgendaModal({
+                                                                        titulo: ehAud
+                                                                            ? `Audiência — ${processo.numero_cnj}`
+                                                                            : `${m.descricao.slice(0, 70)} — ${processo.numero_cnj}`,
+                                                                        tipo: ehAud ? 'audiencia' : 'prazo',
+                                                                        numero_processo: processo.numero_cnj,
+                                                                        tribunal: processo.tribunal,
+                                                                        local_ou_link: m.orgao || '',
+                                                                        descricao: [
+                                                                            m.data_formatada,
+                                                                            m.descricao,
+                                                                            m.complemento,
+                                                                        ]
+                                                                            .filter(Boolean)
+                                                                            .join('\n'),
+                                                                        inicio_em: extractDateTime(m),
+                                                                    })
+                                                                }
+                                                                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                                                                    ehAud
+                                                                        ? 'bg-rose-600 text-white hover:bg-rose-500'
+                                                                        : 'border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                                                                }`}
+                                                            >
+                                                                {ehAud ? 'Agendar Audiência' : 'Agendar'}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                {m.complemento && (
+                                                    <p className="mt-1.5 whitespace-pre-wrap text-slate-600">
+                                                        {m.complemento}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Comentários dos Advogados */}
+                    <div className="space-y-4 lg:col-span-5">
+                        <form
+                            onSubmit={handleAddComentario}
+                            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+                        >
+                            <h3 className="text-sm font-semibold text-slate-900">
+                                Comentários dos Advogados ({comentarios.length})
+                            </h3>
+                            {comForm.data.movimentacao_id && (
+                                <div className="mt-2 flex items-center justify-between rounded-lg bg-indigo-50 px-3 py-1.5 text-[11px] text-indigo-800">
+                                    <span>Referenciando movimentação #{comForm.data.movimentacao_id}</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => comForm.setData('movimentacao_id', null)}
+                                        className="font-semibold hover:underline"
+                                    >
+                                        Limpar
+                                    </button>
+                                </div>
+                            )}
+                            <textarea
+                                rows={3}
+                                required
+                                value={comForm.data.comentario}
+                                onChange={(e) => comForm.setData('comentario', e.target.value)}
+                                placeholder="Registre análises, teses, providências ou recados para a equipe..."
+                                className="mt-3 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                            <button
+                                type="submit"
+                                disabled={comForm.processing}
+                                className="mt-2 w-full rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                            >
+                                {comForm.processing ? 'Salvando...' : 'Publicar Comentário'}
+                            </button>
+                        </form>
+
+                        <div className="space-y-2.5">
+                            {comentarios.length === 0 ? (
+                                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-500">
+                                    Nenhum comentário registrado neste processo.
+                                </div>
+                            ) : (
+                                comentarios.map((c) => (
+                                    <div
+                                        key={c.id}
+                                        className="rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-xs"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div>
+                                                <p className="font-semibold text-slate-900">{c.autor_nome}</p>
+                                                <p className="text-[10px] text-slate-400">
+                                                    {c.autor_email} ·{' '}
+                                                    {new Date(c.created_at).toLocaleString('pt-BR')}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (window.confirm('Excluir comentário?')) {
+                                                        router.delete(`/portal/processos/comentarios/${c.id}`);
+                                                    }
+                                                }}
+                                                className="text-[11px] font-medium text-rose-600 hover:underline"
+                                            >
+                                                Excluir
+                                            </button>
+                                        </div>
+                                        {c.movimentacao_id && (
+                                            <span className="mt-1.5 inline-block rounded bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                                                Movimentação #{c.movimentacao_id}
+                                            </span>
+                                        )}
+                                        <p className="mt-2 whitespace-pre-wrap leading-relaxed text-slate-700">
+                                            {c.comentario}
+                                        </p>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                {agendaModal && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+                        <form
+                            onSubmit={handleSaveAgenda}
+                            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+                        >
+                            <h3 className="text-base font-semibold text-slate-900">
+                                Agendar Compromisso da Movimentação
+                            </h3>
+                            <div className="mt-4 space-y-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-700">Título</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={agendaModal.titulo}
+                                        onChange={(e) =>
+                                            setAgendaModal({ ...agendaModal, titulo: e.target.value })
+                                        }
+                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">Tipo</label>
+                                        <select
+                                            value={agendaModal.tipo}
+                                            onChange={(e) =>
+                                                setAgendaModal({ ...agendaModal, tipo: e.target.value })
+                                            }
+                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                        >
+                                            <option value="audiencia">Audiência</option>
+                                            <option value="prazo">Prazo</option>
+                                            <option value="reuniao">Reunião</option>
+                                            <option value="diligencia">Diligência</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-700">
+                                            Data e Hora
+                                        </label>
+                                        <input
+                                            type="datetime-local"
+                                            required
+                                            value={agendaModal.inicio_em}
+                                            onChange={(e) =>
+                                                setAgendaModal({ ...agendaModal, inicio_em: e.target.value })
+                                            }
+                                            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-700">Descrição</label>
+                                    <textarea
+                                        rows={3}
+                                        value={agendaModal.descricao}
+                                        onChange={(e) =>
+                                            setAgendaModal({ ...agendaModal, descricao: e.target.value })
+                                        }
+                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                    />
+                                </div>
+                            </div>
+                            <div className="mt-5 flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setAgendaModal(null)}
+                                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                                >
+                                    Confirmar na Agenda
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                )}
+            </PortalLayout>
+        </>
+    );
+}

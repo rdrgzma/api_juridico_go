@@ -247,8 +247,12 @@ func Store(r *web.Request) *web.Response {
 	syncEventToExternalCalendars(r, user.ID, &ev)
 
 	r.Session().Flash("toast", fmt.Sprintf("Compromisso '%s' adicionado à agenda.", ev.Titulo))
-	if strings.Contains(r.Request.Header.Get("Referer"), "/portal/web/processos") {
+	ref := r.Request.Header.Get("Referer")
+	if strings.Contains(ref, "/portal/web/processos") {
 		return web.RedirectRoute("portal.web.processos")
+	}
+	if strings.Contains(ref, "/portal/processos") {
+		return web.Redirect(ref)
 	}
 	return web.RedirectRoute("portal.agenda.index")
 }

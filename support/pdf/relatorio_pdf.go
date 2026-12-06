@@ -41,14 +41,61 @@ func (d *Doc) ensureSpace(needed float64) {
 	}
 }
 
-// HeaderBanner desenha a faixa superior escura com título e subtítulo.
-func (d *Doc) HeaderBanner(title, subtitle string) {
-	d.ensureSpace(78)
-	boxH := 64.0
+// HeaderBanner desenha a faixa superior escura com título, subtítulo e metadados encapsulados sem corte de texto.
+func (d *Doc) HeaderBanner(title, subtitle string, metaLines ...string) {
+	innerW := pageWidth - 2*marginX - 28
+	titleMaxChars := int(innerW / (13.0 * 0.56))
+	subMaxChars := int(innerW / (9.0 * 0.53))
+	metaMaxChars := int(innerW / (8.5 * 0.53))
+
+	titleLines := wrapText(title, titleMaxChars)
+	subLines := []string{}
+	if strings.TrimSpace(subtitle) != "" {
+		subLines = wrapText(subtitle, subMaxChars)
+	}
+	var wrappedMeta []string
+	for _, m := range metaLines {
+		if strings.TrimSpace(m) != "" {
+			wrappedMeta = append(wrappedMeta, wrapText(m, metaMaxChars)...)
+		}
+	}
+
+	titleLH := 17.0
+	subLH := 12.5
+	metaLH := 12.0
+
+	boxH := 24.0 + float64(len(titleLines))*titleLH + float64(len(subLines))*subLH
+	if len(wrappedMeta) > 0 {
+		boxH += 10.0 + float64(len(wrappedMeta))*metaLH
+	}
+	if boxH < 68.0 {
+		boxH = 68.0
+	}
+
+	d.ensureSpace(boxH + 14)
 	boxY := d.y - boxH + 14
-	fmt.Fprintf(d.cur, "0.09 0.13 0.24 rg %.2f %.2f %.2f %.2f re f\n", marginX, boxY, pageWidth-2*marginX, boxH)
-	d.drawText(marginX+14, boxY+39, 14, true, "1 1 1", title)
-	d.drawText(marginX+14, boxY+20, 9.5, false, "0.80 0.85 0.96", subtitle)
+	fmt.Fprintf(d.cur, "0.08 0.12 0.22 rg %.2f %.2f %.2f %.2f re f\n", marginX, boxY, pageWidth-2*marginX, boxH)
+	fmt.Fprintf(d.cur, "0.31 0.36 0.85 rg %.2f %.2f %.2f 3.5 re f\n", marginX, boxY+boxH-3.5, pageWidth-2*marginX)
+
+	curY := boxY + boxH - 22.0
+	for _, line := range titleLines {
+		d.drawText(marginX+14, curY, 13, true, "1 1 1", line)
+		curY -= titleLH
+	}
+	for _, line := range subLines {
+		d.drawText(marginX+14, curY, 9, false, "0.80 0.85 0.96", line)
+		curY -= subLH
+	}
+	if len(wrappedMeta) > 0 {
+		curY += 2.0
+		fmt.Fprintf(d.cur, "0.24 0.30 0.45 RG 0.5 w %.2f %.2f m %.2f %.2f l S\n", marginX+14, curY, pageWidth-marginX-14, curY)
+		curY -= 12.0
+		for _, line := range wrappedMeta {
+			d.drawText(marginX+14, curY, 8.5, false, "0.90 0.94 1.00", line)
+			curY -= metaLH
+		}
+	}
+
 	d.y = boxY - 16
 }
 
@@ -75,10 +122,21 @@ func (d *Doc) SummaryCards(cards [][2]string) {
 }
 
 func (d *Doc) SectionTitle(title string) {
-	d.ensureSpace(28)
-	fmt.Fprintf(d.cur, "0.93 0.95 1.00 rg %.2f %.2f %.2f 20 re f\n", marginX, d.y-14, pageWidth-2*marginX)
-	d.drawText(marginX+8, d.y-8, 10, true, "0.18 0.25 0.55", title)
-	d.y -= 24
+	innerW := pageWidth - 2*marginX - 16
+	maxChars := int(innerW / (10.0 * 0.55))
+	lines := wrapText(title, maxChars)
+	lineH := 14.0
+	boxH := 10.0 + float64(len(lines))*lineH
+	d.ensureSpace(boxH + 8)
+	boxY := d.y - boxH + 10
+	fmt.Fprintf(d.cur, "0.93 0.95 1.00 rg %.2f %.2f %.2f %.2f re f\n", marginX, boxY, pageWidth-2*marginX, boxH)
+	fmt.Fprintf(d.cur, "0.31 0.36 0.85 rg %.2f %.2f 3 %.2f re f\n", marginX, boxY, boxH)
+	curY := boxY + boxH - 14.0
+	for _, line := range lines {
+		d.drawText(marginX+10, curY, 10, true, "0.18 0.25 0.55", line)
+		curY -= lineH
+	}
+	d.y = boxY - 10
 }
 
 func (d *Doc) KeyValue(label, value string) {
@@ -209,8 +267,19 @@ func wrapText(text string, maxChars int) []string {
 		if len(words) == 0 {
 			continue
 		}
-		line := words[0]
-		for _, w := range words[1:] {
+		var expanded []string
+		for _, w := range words {
+			runes := []rune(w)
+			for len(runes) > maxChars {
+				expanded = append(expanded, string(runes[:maxChars]))
+				runes = runes[maxChars:]
+			}
+			if len(runes) > 0 {
+				expanded = append(expanded, string(runes))
+			}
+		}
+		line := expanded[0]
+		for _, w := range expanded[1:] {
 			if len([]rune(line))+1+len([]rune(w)) > maxChars {
 				out = append(out, line)
 				line = w
