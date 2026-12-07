@@ -161,7 +161,14 @@ func TestMNICofreA1mTLSTJRSSemDataJud(t *testing.T) {
 	svcs.MNI.SetInsecureSkipVerifyForTests(true)
 
 	clienteA, userA, keyA := createPortalUserComPerfil(t, client, "adv-mni-a@escritorio.com.br", "segredo123", models.PerfilAmbos, 100)
-	_, _, keyB := createPortalUserComPerfil(t, client, "adv-mni-b@outro.com.br", "segredo123", models.PerfilAPI, 100)
+	_, userB, keyB := createPortalUserComPerfil(t, client, "adv-mni-b@outro.com.br", "segredo123", models.PerfilAPI, 100)
+
+	// Recurso gerenciado por plano/admin: só o clienteA tem o Cofre MNI habilitado
+	clienteA.MNIHabilitado = true
+	if err := model.Save(ctx, &clienteA); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&userB).Get("/portal/credenciais-tribunais").AssertStatus(http.StatusForbidden)
 
 	// 3. Cadastra Certificado A1 (.pfx) + Senha MNI cifrados com AES-256-GCM no cofre do clienteA
 	pfxBytes := gerarPFXTesteA1(t, senhaPFX)

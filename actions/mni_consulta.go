@@ -85,7 +85,7 @@ func ConsultarProcessoPriorizandoMNI(
 	}
 
 	var avisosMNI []string
-	if clienteID > 0 && modo != "rapido" && svcs.MNI != nil {
+	if clienteID > 0 && modo != "rapido" && svcs.MNI != nil && clienteTemMNIHabilitado(ctx, clienteID) {
 		cred, errCred := buscarCredencialAtivaCliente(ctx, clienteID, parsed.Tribunal)
 		if errCred == nil && cred.ID > 0 {
 			exec, errDec := MontarCredencialExecucaoMNI(ctx, cred)
@@ -109,6 +109,18 @@ func ConsultarProcessoPriorizandoMNI(
 		avisos = append(avisosMNI, avisos...)
 	}
 	return proc, avisos, err
+}
+
+func clienteTemMNIHabilitado(ctx context.Context, clienteID int64) bool {
+	var (
+		cli models.Cliente
+		err error
+	)
+	func() {
+		defer func() { _ = recover() }()
+		cli, err = model.Find[models.Cliente](ctx, clienteID)
+	}()
+	return err == nil && cli.Ativo && cli.MNIHabilitado
 }
 
 func buscarCredencialAtivaCliente(ctx context.Context, clienteID int64, tribunal string) (models.CredencialTribunal, error) {

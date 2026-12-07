@@ -317,6 +317,7 @@ func TestSincronizacaoPerfilLimitesRecursosDePlanosERateLimitDinamico(t *testing
 		"inclui_ged":                     true,
 		"inclui_faturamento_cliente":     true,
 		"inclui_calculadora":             true,
+		"inclui_mni":                     true,
 		"ordem":                          2,
 		"ativo":                          true,
 		"aplicar_aos_clientes":           true,
@@ -327,13 +328,14 @@ func TestSincronizacaoPerfilLimitesRecursosDePlanosERateLimitDinamico(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cliSync.Perfil != models.PerfilAmbos || cliSync.LimitePorMinuto != 120 || !cliSync.CalculadoraHabilitada || !cliSync.GedHabilitado {
+	if cliSync.Perfil != models.PerfilAmbos || cliSync.LimitePorMinuto != 120 || !cliSync.CalculadoraHabilitada || !cliSync.GedHabilitado || !cliSync.MNIHabilitado {
 		t.Fatalf("cliente não sincronizou com plano Pro: %+v", cliSync)
 	}
 
 	// Agora cliente acessa Web, Calculadora e API normalmente; novo rate limit (120/min) passa na hora
 	client.ActingAs(&userCli).Get("/portal/web").AssertOK()
 	client.ActingAs(&userCli).Get("/portal/calculadora").AssertOK()
+	client.ActingAs(&userCli).Get("/portal/credenciais-tribunais").AssertOK()
 	id2 := &apikey.Identidade{ClienteID: cliSync.ID, NomeCliente: cliSync.Nome, LimitePorMinuto: cliSync.LimitePorMinuto}
 	if !svcs.APIKeys.VerificarLimiteTaxa(id2) {
 		t.Fatal("após aumentar limite_por_minuto para 120, nova verificação deveria passar imediatamente")

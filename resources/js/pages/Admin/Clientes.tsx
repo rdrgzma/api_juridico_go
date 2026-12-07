@@ -27,6 +27,7 @@ interface PlanoOption {
     inclui_ged: boolean;
     inclui_faturamento_cliente: boolean;
     inclui_calculadora: boolean;
+    inclui_mni: boolean;
     ativo: boolean;
 }
 
@@ -51,6 +52,7 @@ interface ClienteRow {
     ged_habilitado: boolean;
     faturamento_cliente_habilitado: boolean;
     calculadora_habilitada: boolean;
+    mni_habilitado: boolean;
     ativo: boolean;
     observacoes: string | null;
     chaves_ativas: number;
@@ -127,6 +129,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         inclui_ged: false,
         inclui_faturamento_cliente: false,
         inclui_calculadora: false,
+        inclui_mni: false,
     };
 
     const form = useForm({
@@ -149,6 +152,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         ged_habilitado: Boolean(planoDefault.inclui_ged),
         faturamento_cliente_habilitado: Boolean(planoDefault.inclui_faturamento_cliente),
         calculadora_habilitada: Boolean(planoDefault.inclui_calculadora),
+        mni_habilitado: Boolean(planoDefault.inclui_mni),
         ativo: true,
         observacoes: '',
         senha_portal: '',
@@ -178,6 +182,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             ged_habilitado: Boolean(planoDefault.inclui_ged),
             faturamento_cliente_habilitado: Boolean(planoDefault.inclui_faturamento_cliente),
             calculadora_habilitada: Boolean(planoDefault.inclui_calculadora),
+            mni_habilitado: Boolean(planoDefault.inclui_mni),
             ativo: true,
             observacoes: '',
             senha_portal: '',
@@ -209,6 +214,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             ged_habilitado: Boolean(c.ged_habilitado),
             faturamento_cliente_habilitado: Boolean(c.faturamento_cliente_habilitado),
             calculadora_habilitada: Boolean(c.calculadora_habilitada),
+            mni_habilitado: Boolean(c.mni_habilitado),
             ativo: c.ativo,
             observacoes: c.observacoes ?? '',
             senha_portal: '',
@@ -239,6 +245,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             ged_habilitado: Boolean(encontrado.inclui_ged),
             faturamento_cliente_habilitado: Boolean(encontrado.inclui_faturamento_cliente),
             calculadora_habilitada: Boolean(encontrado.inclui_calculadora),
+            mni_habilitado: Boolean(encontrado.inclui_mni),
         }));
     }
 
@@ -530,6 +537,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                         form.data.ged_habilitado,
                         form.data.faturamento_cliente_habilitado,
                         form.data.calculadora_habilitada,
+                        form.data.mni_habilitado,
                     ].filter(Boolean).length;
 
                     return (
@@ -542,7 +550,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                 { id: 'dados', label: 'Dados Gerais' },
                                 { id: 'plano', label: 'Plano & Perfil' },
                                 { id: 'limites', label: 'Limites' },
-                                { id: 'recursos', label: 'Recursos', badge: `${recursosClienteCount}/7` },
+                                { id: 'recursos', label: 'Recursos', badge: `${recursosClienteCount}/8` },
                             ]}
                             activeTab={abaModal}
                             onTabChange={(id) => setAbaModal(id as AbaModalCliente)}
@@ -954,6 +962,18 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                 className="rounded border-slate-300"
                                             />
                                             Habilitar Calculadora Judicial &amp; Histórico de Laudos no Painel
+                                        </label>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.mni_habilitado}
+                                                onChange={(e) => form.setData('mni_habilitado', e.target.checked)}
+                                                className="rounded border-slate-300"
+                                            />
+                                            Habilitar Cofre MNI 2.2.2 &amp; Certificado A1 (consulta em tempo real eproc/PJe)
                                         </label>
                                     </div>
                                 </div>

@@ -46,6 +46,7 @@ type Cliente struct {
 	GedHabilitado                 bool                   `json:"ged_habilitado"`
 	FaturamentoClienteHabilitado  bool                   `json:"faturamento_cliente_habilitado"`
 	CalculadoraHabilitada         bool                   `json:"calculadora_habilitada"`
+	MNIHabilitado                 bool                   `json:"mni_habilitado" db:"mni_habilitado"`
 	WhitelabelNome                string                 `json:"whitelabel_nome" db:",default"`
 	WhitelabelCabecalho           string                 `json:"whitelabel_cabecalho" db:",default"`
 	WhitelabelLogoURL             string                 `json:"whitelabel_logo_url" db:",default"`

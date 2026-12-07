@@ -26,6 +26,7 @@ interface PortalClienteMeta {
     permite_ged?: boolean;
     permite_faturamento_cliente?: boolean;
     permite_calculadora?: boolean;
+    permite_mni?: boolean;
 }
 
 interface SharedProps {
@@ -151,6 +152,7 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
     const permiteCadastros = portalCliente?.permite_cadastros_juridicos ?? isAdminUser;
     const permiteGED = portalCliente?.permite_ged ?? isAdminUser;
     const permiteCalculadora = portalCliente?.permite_calculadora ?? isAdminUser;
+    const permiteMNI = portalCliente?.permite_mni ?? isAdminUser;
     const perfilInfo = PERFIL_BADGE[portalCliente?.perfil ?? 'api'] ?? PERFIL_BADGE.api;
 
     const operacaoItems: NavItem[] = [
@@ -174,6 +176,15 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                       href: '/portal/relatorios',
                       label: 'Relatórios',
                       icon: <Icon d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />,
+                  },
+              ]
+            : []),
+        ...(permiteMNI
+            ? [
+                  {
+                      href: '/portal/credenciais-tribunais',
+                      label: 'Cofre MNI & Cert. A1',
+                      icon: <Icon d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />,
                   },
               ]
             : []),
@@ -318,11 +329,6 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                           },
                       ]
                     : []),
-                {
-                    href: '/portal/credenciais-tribunais',
-                    label: 'Cofre MNI & Cert. A1',
-                    icon: <Icon d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />,
-                },
                 {
                     href: '/portal/perfil',
                     label: 'Meu Perfil',

@@ -21,6 +21,7 @@ type PlanoConfig struct {
 	IncluiGED                    bool                   `json:"inclui_ged"`
 	IncluiFaturamentoCliente     bool                   `json:"inclui_faturamento_cliente"`
 	IncluiCalculadora            bool                   `json:"inclui_calculadora"`
+	IncluiMNI                    bool                   `json:"inclui_mni" db:"inclui_mni"`
 	Ativo                        bool                   `json:"ativo"`
 	Ordem                        int64                  `json:"ordem" db:",default"`
 	CreatedAt                    time.Time              `json:"created_at"`

@@ -124,8 +124,10 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
     const [erroTribunal, setErroTribunal] = useState<{ tribunal?: string; link?: string } | null>(null);
     const page = usePage<{
         auth?: { user?: { role?: string } | null };
-        portalCliente?: { permite_agenda?: boolean } | null;
+        portalCliente?: { permite_agenda?: boolean; permite_mni?: boolean } | null;
     }>();
+    const permiteMNI =
+        page.props.portalCliente?.permite_mni ?? page.props.auth?.user?.role === 'admin';
     const permiteAgenda =
         page.props.portalCliente?.permite_agenda ?? page.props.auth?.user?.role === 'admin';
 
@@ -481,12 +483,14 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
                     >
                         <span>{erro}</span>
                         <div className="flex flex-wrap items-center gap-2">
-                            <Link
-                                href="/portal/credenciais-tribunais"
-                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 font-semibold text-indigo-700 shadow-2xs transition hover:bg-indigo-50"
-                            >
-                                Configurar MNI / Certificado A1
-                            </Link>
+                            {permiteMNI && (
+                                <Link
+                                    href="/portal/credenciais-tribunais"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 font-semibold text-indigo-700 shadow-2xs transition hover:bg-indigo-50"
+                                >
+                                    Configurar MNI / Certificado A1
+                                </Link>
+                            )}
                             {erroTribunal?.link && (
                                 <a
                                     href={erroTribunal.link}

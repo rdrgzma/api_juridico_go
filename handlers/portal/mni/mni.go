@@ -83,8 +83,23 @@ func toDTO(c models.CredencialTribunal) credencialDTO {
 	}
 }
 
-func Index(r *web.Request) *web.Response {
+func resolveClienteMNI(r *web.Request) (models.Cliente, *web.Response) {
 	cliente, fail := portalctx.ResolveCliente(r)
+	if fail != nil {
+		return models.Cliente{}, fail
+	}
+	user := models.CurrentUser(r)
+	if user != nil && user.IsAdmin() {
+		return cliente, nil
+	}
+	if !cliente.MNIHabilitado {
+		return models.Cliente{}, web.Abort(http.StatusForbidden)
+	}
+	return cliente, nil
+}
+
+func Index(r *web.Request) *web.Response {
+	cliente, fail := resolveClienteMNI(r)
 	if fail != nil {
 		return fail
 	}
@@ -110,7 +125,7 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveClienteMNI(r)
 	if fail != nil {
 		return fail
 	}
@@ -273,7 +288,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Test(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveClienteMNI(r)
 	if fail != nil {
 		return fail
 	}
@@ -312,7 +327,7 @@ func Test(r *web.Request) *web.Response {
 }
 
 func Toggle(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveClienteMNI(r)
 	if fail != nil {
 		return fail
 	}
@@ -333,7 +348,7 @@ func Toggle(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	cliente, fail := portalctx.ResolveCliente(r)
+	cliente, fail := resolveClienteMNI(r)
 	if fail != nil {
 		return fail
 	}
