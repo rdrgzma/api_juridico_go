@@ -278,7 +278,7 @@ func GerarRelatorioProcessos(
 			continue
 		}
 
-		proc, avisos, err := orq.ConsultarProcessoDetalhado(ctx, parsed.Formatado, incluirPubs, modo)
+		proc, avisos, err := ConsultarProcessoPriorizandoMNI(ctx, cliente.ID, parsed.Formatado, incluirPubs, modo)
 		var calcsItem []CalculoVinculadoRelatorio
 		if incluirCalculos {
 			calcsItem = buscarCalculosParaRelatorio(ctx, cliente.ID, parsed.Formatado)

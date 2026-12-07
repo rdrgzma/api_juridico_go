@@ -33,4 +33,5 @@ var All = []db.Migration{
 	{Name: "2026_12_06_000025_add_processo_to_calculos_salvos", Run: addProcessoToCalculosSalvos},
 	{Name: "2026_12_06_000026_add_performance_indexes", Run: addPerformanceIndexes},
 	{Name: "2026_12_07_000027_create_cache_processos_e_fila_sync", Run: createCacheProcessosEFilaSync},
+	{Name: "2026_12_07_000028_create_credenciais_tribunais", Run: createCredenciaisTribunais},
 }

@@ -118,6 +118,36 @@ func (o *Orquestrador) PreAquecerProcessosLote(ctx context.Context, numeros []st
 	return resultado
 }
 
+// EnriquecerComDJENECache mescla publicações do DJEN (dentro do orçamento rápido) a um processo
+// obtido via MNI 2.2.2 e persiste o resultado consolidado nos caches L1 e L2 SQLite.
+func (o *Orquestrador) EnriquecerComDJENECache(ctx context.Context, proc *domain.Processo, comPublicacoes bool) []string {
+	if o == nil || proc == nil {
+		return nil
+	}
+	var avisos []string
+	if comPublicacoes && o.comunicaClient != nil && proc.NumeroDigitos != "" {
+		ctxDJEN, cancel := context.WithTimeout(ctx, orcamentoDJENMS)
+		pubs, err := o.buscarDJENComCache(ctxDJEN, proc.NumeroDigitos)
+		cancel()
+		if err != nil {
+			avisos = append(avisos, "Processo obtido em tempo real via MNI do tribunal; o DJEN não respondeu dentro do limite rápido.")
+		} else if len(pubs) > 0 {
+			o.juntarPublicacoes(proc, pubs)
+		}
+	}
+
+	if proc.NumeroDigitos != "" {
+		procCopy := *proc
+		o.cache.Definir("datajud:"+proc.NumeroDigitos, &procCopy, ValidadeDataJud)
+		o.cache.Definir("datajud_backoff:"+proc.NumeroDigitos, false, 1*time.Millisecond)
+		if o.persistencia != nil {
+			o.persistencia.SalvarSnapshot(ctx, &procCopy, true)
+			o.persistencia.RemoverRetry(ctx, proc.NumeroDigitos)
+		}
+	}
+	return avisos
+}
+
 // InvalidarCacheProcesso limpa todos os níveis de cache para o número CNJ informado (usado em sincronização manual).
 func (o *Orquestrador) InvalidarCacheProcesso(numero string) {
 	if o == nil || o.cache == nil {

@@ -11,6 +11,7 @@ type Fonte string
 const (
 	FonteDataJud  Fonte = "datajud"
 	FonteComunica Fonte = "comunica"
+	FonteMNI      Fonte = "mni"
 )
 
 type TipoMovimentacao string

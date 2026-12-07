@@ -467,7 +467,7 @@ func PreverCNJ(r *web.Request) *web.Response {
 		return web.JSON(map[string]any{"ok": false, "erro": "Orquestrador indisponível."})
 	}
 
-	apiProc, avisos, err := svcs.Orquestrador.ConsultarProcessoDetalhado(r, parsed.Formatado, true, "completo")
+	apiProc, avisos, err := actions.ConsultarProcessoPriorizandoMNI(r, cli.ID, parsed.Formatado, true, "completo")
 	elapsed := time.Since(inicio).Milliseconds()
 	if err != nil || apiProc == nil {
 		return web.JSON(map[string]any{
@@ -1176,7 +1176,7 @@ func sincronizarProcessoInterno(r *web.Request, proc *models.ProcessoJuridico, a
 
 	incluirPubs := modo != "rapido"
 	// Em cadastros de processos, "rapido" significa consultar apenas DataJud (sem DJEN) para atualizar andamentos mais rápido.
-	apiProc, avisos, err := svcs.Orquestrador.ConsultarProcessoDetalhado(r, proc.NumeroCNJ, incluirPubs, "completo")
+	apiProc, avisos, err := actions.ConsultarProcessoPriorizandoMNI(r, proc.ClienteID, proc.NumeroCNJ, incluirPubs, "completo")
 	elapsed := time.Since(inicio).Milliseconds()
 	if err != nil || apiProc == nil {
 		return 0, elapsed, "", avisos

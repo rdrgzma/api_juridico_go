@@ -34,6 +34,7 @@ import (
 	portalequipe "app/handlers/portal/equipe"
 	portalfaturas "app/handlers/portal/faturas"
 	portalged "app/handlers/portal/ged"
+	portalmni "app/handlers/portal/mni"
 	portalperfil "app/handlers/portal/perfil"
 	portalrelatorios "app/handlers/portal/relatorios"
 	portalusos "app/handlers/portal/usos"
@@ -107,6 +108,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Delete("/agenda/oauth/{provedor}", portalagenda.OAuthDisconnect).Name("portal.agenda.oauth.disconnect")
 	portal.Get("/perfil", portalperfil.Show).Name("portal.perfil.show")
 	portal.Put("/perfil", portalperfil.Update).Name("portal.perfil.update")
+	portal.Get("/credenciais-tribunais", portalmni.Index).Name("portal.mni.index")
+	portal.Post("/credenciais-tribunais", portalmni.Store).Limits(web.Limits{Uploads: 4 << 20}).Timeout(25 * time.Second).Name("portal.mni.store")
+	portal.Post("/credenciais-tribunais/{credencial}/testar", portalmni.Test).Timeout(20 * time.Second).Name("portal.mni.test")
+	portal.Patch("/credenciais-tribunais/{credencial}/alternar", portalmni.Toggle).Name("portal.mni.toggle")
+	portal.Delete("/credenciais-tribunais/{credencial}", portalmni.Destroy).Name("portal.mni.destroy")
 	portal.Get("/faturas", portalfaturas.Index).Name("portal.faturas.index")
 	portal.Post("/faturas/gerar", portalfaturas.Gerar).Name("portal.faturas.gerar")
 	portal.Post("/faturas/{fatura}/pagar", portalfaturas.GerarPagamento).Name("portal.faturas.pagar")

@@ -480,16 +480,24 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
                         className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
                     >
                         <span>{erro}</span>
-                        {erroTribunal?.link && (
-                            <a
-                                href={erroTribunal.link}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-semibold text-rose-900 shadow-2xs transition hover:bg-rose-100"
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                                href="/portal/credenciais-tribunais"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 font-semibold text-indigo-700 shadow-2xs transition hover:bg-indigo-50"
                             >
-                                Consultar direto no {erroTribunal.tribunal || 'Tribunal'} ↗
-                            </a>
-                        )}
+                                Configurar MNI / Certificado A1
+                            </Link>
+                            {erroTribunal?.link && (
+                                <a
+                                    href={erroTribunal.link}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-semibold text-rose-900 shadow-2xs transition hover:bg-rose-100"
+                                >
+                                    Consultar direto no {erroTribunal.tribunal || 'Tribunal'} ↗
+                                </a>
+                            )}
+                        </div>
                     </div>
                 )}
 

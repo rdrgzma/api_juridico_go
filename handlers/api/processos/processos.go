@@ -118,7 +118,11 @@ func Store(r *web.Request) *web.Response {
 
 func consultar(r *web.Request, numeroFormatado string, comPublicacoes bool, modo string) *web.Response {
 	inicio := time.Now()
-	proc, avisos, err := services.From(r).Orquestrador.ConsultarProcessoDetalhado(r, numeroFormatado, comPublicacoes, modo)
+	var clienteID int64
+	if id := appmw.IdentidadeFrom(r); id != nil {
+		clienteID = id.ClienteID
+	}
+	proc, avisos, err := actions.ConsultarProcessoPriorizandoMNI(r, clienteID, numeroFormatado, comPublicacoes, modo)
 	if err != nil {
 		if errors.Is(err, domain.ErrNumeroInvalido) {
 			return apierr.JSON(r, http.StatusUnprocessableEntity, "numero_invalido", "Número fora do padrão CNJ.")

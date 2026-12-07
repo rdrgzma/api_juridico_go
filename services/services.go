@@ -14,6 +14,7 @@ import (
 	"app/juridico/calculator/collectors"
 	"app/juridico/fontes/comunica"
 	"app/juridico/fontes/datajud"
+	"app/juridico/fontes/mni"
 	"app/juridico/network"
 	"app/juridico/orquestrador"
 	"app/juridico/webhooks"
@@ -28,6 +29,7 @@ type Services struct {
 	Orquestrador *orquestrador.Orquestrador
 	DataJud      *datajud.ClienteDataJud
 	Comunica     *comunica.ClienteComunica
+	MNI          *mni.ClienteMNI
 	ProxyPool    *network.ProxyPool
 	HTTPComunica *network.ClienteHTTP
 	Cache        *jcache.CacheTTL
@@ -68,6 +70,7 @@ func New(env *config.Env, app *laravel.App) Services {
 
 	djClient := datajud.NovoClienteDataJud(httpDJ, dataJudKey, dataJudTimeout, dataJudTentativas)
 	comClient := comunica.NovoClienteComunica(httpCom, proxyPool, comunicaTimeout, comunicaPagina, comunicaTentativas)
+	mniClient := mni.NovoClienteMNI(time.Duration(env.Int("MNI_TIMEOUT", 18)) * time.Second)
 	cacheTTL := jcache.NovoCacheTTL()
 	orq := orquestrador.NovoOrquestrador(djClient, comClient, cacheTTL)
 	orq.SetPersistencia(orquestrador.NovaSQLitePersistencia())
@@ -88,6 +91,7 @@ func New(env *config.Env, app *laravel.App) Services {
 		Orquestrador: orq,
 		DataJud:      djClient,
 		Comunica:     comClient,
+		MNI:          mniClient,
 		ProxyPool:    proxyPool,
 		HTTPComunica: httpCom,
 		Cache:        cacheTTL,
