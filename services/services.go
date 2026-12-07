@@ -70,6 +70,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	comClient := comunica.NovoClienteComunica(httpCom, proxyPool, comunicaTimeout, comunicaPagina, comunicaTentativas)
 	cacheTTL := jcache.NovoCacheTTL()
 	orq := orquestrador.NovoOrquestrador(djClient, comClient, cacheTTL)
+	orq.SetPersistencia(orquestrador.NovaSQLitePersistencia())
 
 	apiKeys := apikey.NewService(
 		env.String("API_CHAVES", ""),

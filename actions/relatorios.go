@@ -257,6 +257,10 @@ func GerarRelatorioProcessos(
 	}
 
 	orq := services.From(ctx).Orquestrador
+	if modo == "completo" && len(numeros) > 1 {
+		// Pré-aquece todos os processos por tribunal via query `terms` em lote (até 50 por requisição)
+		_ = orq.PreAquecerProcessosLote(ctx, numeros)
+	}
 	itens := make([]ItemProcessoRelatorio, 0, len(numeros))
 	totalEncontrados := 0
 	totalMovs := 0

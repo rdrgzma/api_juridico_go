@@ -101,12 +101,21 @@ interface ProcessoDetalhado {
     fontes: string[];
 }
 
-interface Props {
-    cota: Cota;
+interface StatusTribunalItem {
+    tribunal: string;
+    estado: 'normal' | 'lento' | 'sobrecarregado';
+    latencia_media_ms: number;
+    falhas_429_recentes: number;
 }
 
-export default function Processos({ cota: cotaInicial }: Props) {
+interface Props {
+    cota: Cota;
+    statusTribunais?: StatusTribunalItem[];
+}
+
+export default function Processos({ cota: cotaInicial, statusTribunais: statusIniciais = [] }: Props) {
     const [cota, setCota] = useState<Cota>(cotaInicial);
+    const [statusTribunais, setStatusTribunais] = useState<StatusTribunalItem[]>(statusIniciais);
     const [numero, setNumero] = useState('');
     const [modo, setModo] = useState<'completo' | 'rapido'>('completo');
     const [comPublicacoes, setComPublicacoes] = useState(true);
@@ -286,6 +295,9 @@ export default function Processos({ cota: cotaInicial }: Props) {
                 return;
             }
             setProcResp(data);
+            if (Array.isArray(data?.status_tribunais)) {
+                setStatusTribunais(data.status_tribunais);
+            }
         } catch {
             setErro('Erro de comunicação ao consultar processo.');
         } finally {
@@ -304,6 +316,19 @@ export default function Processos({ cota: cotaInicial }: Props) {
                 subtitle={`Pesquisa unificada no DataJud (CNJ) e DJEN · Cota restante: ${cota.restante.toLocaleString('pt-BR')} / ${cota.limite_mensal.toLocaleString('pt-BR')}`}
             >
                 <WebAreaNav />
+
+                {statusTribunais.some((t) => t.estado !== 'normal') && (
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+                        <span>
+                            <strong>Monitor DataJud/CNJ:</strong> fila elevada detectada em{' '}
+                            {statusTribunais
+                                .filter((t) => t.estado !== 'normal')
+                                .map((t) => `${t.tribunal} (${t.estado === 'sobrecarregado' ? 'fila 429' : 'lento'})`)
+                                .join(', ')}
+                            . Processos já consultados são entregues via Cache Persistente L2 e pendências entram na fila automática.
+                        </span>
+                    </div>
+                )}
 
                 <form
                     onSubmit={handleConsultar}

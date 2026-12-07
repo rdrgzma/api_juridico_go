@@ -7,6 +7,7 @@ var All = []laravel.Command{
 	&ColetarIndices{},
 	&GerarRelatorios{},
 	&VerificarWebhooks{},
+	&SincronizarCNJ{},
 	&BackupDB{},
 	&LimparRegistros{},
 }

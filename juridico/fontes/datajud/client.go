@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"app/juridico/cnj"
@@ -15,12 +16,28 @@ import (
 
 const URLBaseDataJud = "https://api-publica.datajud.cnj.jus.br"
 
+var datajudSourceFields = []string{
+	"numeroProcesso",
+	"tribunal",
+	"grau",
+	"classe",
+	"assuntos",
+	"orgaoJulgador",
+	"municipioInicioFormatado",
+	"valorCausa",
+	"dataAjuizamento",
+	"movimentos",
+	"partes",
+}
+
 type ClienteDataJud struct {
-	httpCliente *network.ClienteHTTP
-	baseURL     string
-	apiKey      string
-	timeout     time.Duration
-	tentativas  int
+	httpCliente    *network.ClienteHTTP
+	baseURL        string
+	apiKey         string
+	timeout        time.Duration
+	tentativas     int
+	muSaude        sync.RWMutex
+	saudeTribunais map[string]*estatisticaTribunal
 }
 
 func NovoClienteDataJud(httpCliente *network.ClienteHTTP, apiKey string, timeout time.Duration, tentativas int) *ClienteDataJud {
@@ -28,11 +45,12 @@ func NovoClienteDataJud(httpCliente *network.ClienteHTTP, apiKey string, timeout
 		tentativas = 3
 	}
 	return &ClienteDataJud{
-		httpCliente: httpCliente,
-		baseURL:     URLBaseDataJud,
-		apiKey:      apiKey,
-		timeout:     timeout,
-		tentativas:  tentativas,
+		httpCliente:    httpCliente,
+		baseURL:        URLBaseDataJud,
+		apiKey:         apiKey,
+		timeout:        timeout,
+		tentativas:     tentativas,
+		saudeTribunais: make(map[string]*estatisticaTribunal),
 	}
 }
 
@@ -49,6 +67,7 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 	payload := map[string]any{
 		"size":             1,
 		"track_total_hits": false,
+		"_source":          datajudSourceFields,
 		"query": map[string]any{
 			"bool": map[string]any{
 				"filter": []map[string]any{
@@ -96,9 +115,17 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 			}
 		}
 
+		iniReq := time.Now()
 		ctxReq, cancel := context.WithTimeout(ctx, timeoutTentativa)
 		resp, err := c.httpCliente.PostJSON(ctxReq, endpoint, payloadBytes, headers)
 		cancel()
+		durReq := time.Since(iniReq)
+
+		statusObservado := 0
+		if resp != nil {
+			statusObservado = resp.StatusCode
+		}
+		c.registrarEventoTribunal(procCNJ.Tribunal, statusObservado, durReq, err != nil)
 
 		if err == nil && resp != nil {
 			if resp.StatusCode == http.StatusOK {
@@ -170,7 +197,10 @@ func (c *ClienteDataJud) montarProcesso(body []byte, procCNJ *cnj.ProcessoCNJ) (
 		return nil, nil // Não encontrado no DataJud
 	}
 
-	src := respES.Hits.Hits[0].Source
+	return c.montarProcessoDeSource(respES.Hits.Hits[0].Source, procCNJ), nil
+}
+
+func (c *ClienteDataJud) montarProcessoDeSource(src map[string]any, procCNJ *cnj.ProcessoCNJ) *domain.Processo {
 
 	// Extração de partes e advogados
 	var partesBrutas []map[string]any
@@ -321,7 +351,7 @@ func (c *ClienteDataJud) montarProcesso(body []byte, procCNJ *cnj.ProcessoCNJ) (
 
 	proc.Titulo = montarTitulo(proc.Polos)
 
-	return proc, nil
+	return proc
 }
 
 func filtrarPolo(partes []domain.Parte, polo domain.Polo) []domain.Parte {

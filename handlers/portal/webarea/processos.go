@@ -39,8 +39,9 @@ func ProcessosPage(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Portal/Web/Processos", inertia.Props{
-		"cliente": cliente,
-		"cota":    cota,
+		"cliente":         cliente,
+		"cota":            cota,
+		"statusTribunais": services.From(r).Orquestrador.ListarStatusTribunais(),
 	})
 }
 
@@ -165,11 +166,12 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 		novasMovs, naCarteira, procCarteiraID := actions.SincronizarMovimentacoesDeConsulta(r, cliente.ID, proc)
 
 		respMap := map[string]any{
-			"ok":            true,
-			"consultado_em": date.Now(r).UTC().Format(time.RFC3339),
-			"tempo_ms":      time.Since(inicio).Milliseconds(),
-			"avisos":        avisos,
-			"processo":      *proc,
+			"ok":               true,
+			"consultado_em":    date.Now(r).UTC().Format(time.RFC3339),
+			"tempo_ms":         time.Since(inicio).Milliseconds(),
+			"avisos":           avisos,
+			"processo":         *proc,
+			"status_tribunais": services.From(r).Orquestrador.ListarStatusTribunais(),
 		}
 		if naCarteira {
 			respMap["carteira_sincronizada"] = map[string]any{

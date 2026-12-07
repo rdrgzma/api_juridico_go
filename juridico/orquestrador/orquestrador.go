@@ -30,6 +30,7 @@ type Orquestrador struct {
 	datajudClient  *datajud.ClienteDataJud
 	comunicaClient *comunica.ClienteComunica
 	cache          *cache.CacheTTL
+	persistencia   StorePersistencia
 }
 
 func NovoOrquestrador(dj *datajud.ClienteDataJud, com *comunica.ClienteComunica, c *cache.CacheTTL) *Orquestrador {
@@ -38,6 +39,83 @@ func NovoOrquestrador(dj *datajud.ClienteDataJud, com *comunica.ClienteComunica,
 		comunicaClient: com,
 		cache:          c,
 	}
+}
+
+func (o *Orquestrador) SetPersistencia(p StorePersistencia) {
+	if o != nil {
+		o.persistencia = p
+	}
+}
+
+func (o *Orquestrador) StatusTribunal(tribunal string) datajud.StatusSaudeTribunal {
+	if o == nil || o.datajudClient == nil {
+		return datajud.StatusSaudeTribunal{Tribunal: tribunal, Estado: "normal"}
+	}
+	return o.datajudClient.StatusTribunal(tribunal)
+}
+
+func (o *Orquestrador) ListarStatusTribunais() []datajud.StatusSaudeTribunal {
+	if o == nil || o.datajudClient == nil {
+		return nil
+	}
+	return o.datajudClient.ListarStatusTribunais()
+}
+
+// PreAquecerProcessosLote busca até 50 processos por requisição por tribunal via `terms` no DataJud,
+// populando tanto o cache L1 em memória quanto o cache persistente L2 no SQLite.
+func (o *Orquestrador) PreAquecerProcessosLote(ctx context.Context, numeros []string) map[string]*domain.Processo {
+	resultado := make(map[string]*domain.Processo)
+	if o == nil || o.datajudClient == nil || len(numeros) == 0 {
+		return resultado
+	}
+
+	var pendentes []string
+	pendentesMeta := make(map[string]*cnj.ProcessoCNJ)
+	for _, num := range numeros {
+		parsed := cnj.Parse(num)
+		if !parsed.Valido {
+			continue
+		}
+		if cached, ok := o.cache.Obter("datajud:" + parsed.Digitos); ok {
+			if p, okCast := cached.(*domain.Processo); okCast && p != nil {
+				resultado[parsed.Digitos] = p
+				continue
+			}
+		}
+		pendentes = append(pendentes, parsed.Formatado)
+		pendentesMeta[parsed.Digitos] = parsed
+	}
+
+	if len(pendentes) == 0 {
+		return resultado
+	}
+
+	encontrados, errosTrib := o.datajudClient.ConsultarProcessosLote(ctx, pendentes)
+	for dig, proc := range encontrados {
+		if proc == nil {
+			continue
+		}
+		o.cache.Definir("datajud:"+dig, proc, ValidadeDataJud)
+		o.cache.Definir("datajud_backoff:"+dig, false, 1*time.Millisecond)
+		if o.persistencia != nil {
+			o.persistencia.SalvarSnapshot(ctx, proc, true)
+			o.persistencia.RemoverRetry(ctx, dig)
+		}
+		resultado[dig] = proc
+	}
+
+	if o.persistencia != nil && len(errosTrib) > 0 {
+		for dig, meta := range pendentesMeta {
+			if _, ok := encontrados[dig]; ok {
+				continue
+			}
+			if errTrib, falhou := errosTrib[meta.Tribunal]; falhou && errTrib != nil {
+				o.persistencia.EnfileirarRetry(ctx, meta.Digitos, meta.Formatado, meta.Tribunal, errTrib.Error())
+			}
+		}
+	}
+
+	return resultado
 }
 
 // InvalidarCacheProcesso limpa todos os níveis de cache para o número CNJ informado (usado em sincronização manual).
@@ -132,6 +210,10 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		p, err := o.buscarDataJudComCache(ctxBg, procCNJ.Formatado, procCNJ.Digitos)
 		if err == nil && p != nil {
 			o.cache.Definir(backoffChave, false, 1*time.Millisecond)
+			if o.persistencia != nil {
+				o.persistencia.SalvarSnapshot(ctxBg, p, true)
+				o.persistencia.RemoverRetry(ctxBg, procCNJ.Digitos)
+			}
 		}
 		chDJ <- resDJ{proc: p, err: err}
 	}()
@@ -236,6 +318,30 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 	}
 
 	if procDataJud == nil {
+		if djExcedeuOrcamento || errDataJud != nil {
+			if o.persistencia != nil {
+				motivo := "DataJud acima do tempo limite"
+				if errDataJud != nil {
+					motivo = errDataJud.Error()
+				}
+				o.persistencia.EnfileirarRetry(ctx, procCNJ.Digitos, procCNJ.Formatado, procCNJ.Tribunal, motivo)
+
+				// Stale-While-Revalidate (Cache L2 SQLite): entrega último snapshot válido salvo localmente
+				if snapL2, atualEm, temDJ, okL2 := o.persistencia.ObterSnapshot(ctx, procCNJ.Digitos); okL2 && snapL2 != nil && (temDJ || len(pubsDJEN) == 0) {
+					restaurado := *snapL2
+					if len(pubsDJEN) > 0 {
+						o.juntarPublicacoes(&restaurado, pubsDJEN)
+					}
+					avisos = append(avisos, fmt.Sprintf(
+						"O DataJud/CNJ (%s) está instável ou com fila alta no momento; exibindo o último histórico salvo localmente (coletado em %s) enquanto a revalidação ocorre em segundo plano.",
+						procCNJ.Tribunal,
+						atualEm.UTC().Format("02/01/2006 15:04 UTC"),
+					))
+					return &restaurado, avisos, nil
+				}
+			}
+		}
+
 		if len(pubsDJEN) > 0 {
 			if djExcedeuOrcamento {
 				avisos = append(avisos, fmt.Sprintf("O DataJud/CNJ (%s) demorou além do limite rápido; dados consolidados via DJEN enquanto o histórico completo sincroniza em segundo plano.", procCNJ.Tribunal))
@@ -245,11 +351,11 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		} else if djExcedeuOrcamento || errDataJud != nil {
 			var apiErr *domain.ErroAPI
 			if errors.As(errDataJud, &apiErr) && apiErr.Codigo == "fonte_sobrecarregada" {
-				avisos = append(avisos, fmt.Sprintf("A base pública do DataJud/CNJ para o %s está temporariamente sobrecarregada no CNJ (fila lotada / HTTP 429) e este processo não possui publicações no DJEN. Sua cota não foi descontada; aguarde alguns instantes e tente novamente.", procCNJ.Tribunal))
+				avisos = append(avisos, fmt.Sprintf("A base pública do DataJud/CNJ para o %s está temporariamente sobrecarregada no CNJ (fila lotada / HTTP 429) e este processo não possui publicações no DJEN. Sua cota não foi descontada e o processo foi agendado na fila automática de sincronização.", procCNJ.Tribunal))
 			} else if djExcedeuOrcamento {
-				avisos = append(avisos, fmt.Sprintf("A base pública do DataJud/CNJ para o %s está com lentidão acima do limite no CNJ e este processo não possui publicações no DJEN. Sua cota não foi descontada; a sincronização segue tentando em segundo plano — tente novamente em instantes.", procCNJ.Tribunal))
+				avisos = append(avisos, fmt.Sprintf("A base pública do DataJud/CNJ para o %s está com lentidão acima do limite no CNJ e este processo não possui publicações no DJEN. Sua cota não foi descontada e o processo foi agendado na fila automática de sincronização.", procCNJ.Tribunal))
 			} else {
-				avisos = append(avisos, fmt.Sprintf("A base pública do DataJud/CNJ para o %s não respondeu no momento e este processo não possui publicações no DJEN. Sua cota não foi descontada; tente novamente em instantes.", procCNJ.Tribunal))
+				avisos = append(avisos, fmt.Sprintf("A base pública do DataJud/CNJ para o %s não respondeu no momento e este processo não possui publicações no DJEN. Sua cota não foi descontada e o processo foi agendado na fila automática de sincronização.", procCNJ.Tribunal))
 			}
 		}
 	}
@@ -262,6 +368,9 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 	// Apenas o DJEN encontrou (ou respondeu dentro do SLA rápido)
 	if procDataJud == nil && len(pubsDJEN) > 0 {
 		proc := o.montarProcessoDasPublicacoes(procCNJ, pubsDJEN)
+		if o.persistencia != nil {
+			o.persistencia.SalvarSnapshot(ctx, proc, false)
+		}
 		if len(avisos) == 0 {
 			procClone := *proc
 			o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone}, ValidadeConsulta)
@@ -273,6 +382,10 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 	procFinal := *procDataJud
 	if len(pubsDJEN) > 0 {
 		o.juntarPublicacoes(&procFinal, pubsDJEN)
+	}
+	if o.persistencia != nil {
+		o.persistencia.SalvarSnapshot(ctx, &procFinal, true)
+		o.persistencia.RemoverRetry(ctx, procCNJ.Digitos)
 	}
 	if len(avisos) == 0 {
 		procClone := procFinal
