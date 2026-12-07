@@ -28,6 +28,7 @@ import (
 	portalcalculos "app/handlers/portal/calculos"
 	portalcadastros "app/handlers/portal/cadastros"
 	portalagenda "app/handlers/portal/agenda"
+	portalalertas "app/handlers/portal/alertas"
 	portalchaves "app/handlers/portal/chaves"
 	portaldashboard "app/handlers/portal/dashboard"
 	portaldocs "app/handlers/portal/docs"
@@ -113,6 +114,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Post("/credenciais-tribunais/{credencial}/testar", portalmni.Test).Timeout(20 * time.Second).Name("portal.mni.test")
 	portal.Patch("/credenciais-tribunais/{credencial}/alternar", portalmni.Toggle).Name("portal.mni.toggle")
 	portal.Delete("/credenciais-tribunais/{credencial}", portalmni.Destroy).Name("portal.mni.destroy")
+	portal.Get("/alertas", portalalertas.Index).Name("portal.alertas.index")
+	portal.Put("/alertas/config", portalalertas.UpdateConfig).Name("portal.alertas.config")
+	portal.Post("/alertas/processos/{processo}", portalalertas.UpdateProcesso).Name("portal.alertas.processo")
+	portal.Post("/alertas/testar-email", portalalertas.TestarEmail).Name("portal.alertas.testar")
+	portal.Post("/alertas/processar-agora", portalalertas.ProcessarAgora).Name("portal.alertas.processar")
 	portal.Get("/faturas", portalfaturas.Index).Name("portal.faturas.index")
 	portal.Post("/faturas/gerar", portalfaturas.Gerar).Name("portal.faturas.gerar")
 	portal.Post("/faturas/{fatura}/pagar", portalfaturas.GerarPagamento).Name("portal.faturas.pagar")

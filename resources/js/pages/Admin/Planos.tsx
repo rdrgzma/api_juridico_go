@@ -27,6 +27,7 @@ interface PlanoRow {
     inclui_faturamento_cliente: boolean;
     inclui_calculadora: boolean;
     inclui_mni: boolean;
+    inclui_alertas: boolean;
     ativo: boolean;
     ordem: number;
     total_clientes: number;
@@ -77,6 +78,7 @@ export default function Planos({ planos }: Props) {
         inclui_faturamento_cliente: true,
         inclui_calculadora: true,
         inclui_mni: true,
+        inclui_alertas: true,
         ordem: planos.length + 1,
         ativo: true,
         aplicar_aos_clientes: false,
@@ -106,6 +108,7 @@ export default function Planos({ planos }: Props) {
             inclui_faturamento_cliente: true,
             inclui_calculadora: true,
             inclui_mni: true,
+            inclui_alertas: true,
             ordem: planos.length + 1,
             ativo: true,
             aplicar_aos_clientes: false,
@@ -137,6 +140,7 @@ export default function Planos({ planos }: Props) {
             inclui_faturamento_cliente: Boolean(p.inclui_faturamento_cliente),
             inclui_calculadora: Boolean(p.inclui_calculadora),
             inclui_mni: Boolean(p.inclui_mni),
+            inclui_alertas: Boolean(p.inclui_alertas),
             ordem: p.ordem,
             ativo: p.ativo,
             aplicar_aos_clientes: false,
@@ -365,6 +369,12 @@ export default function Planos({ planos }: Props) {
                                                     {p.inclui_mni ? 'Incluído' : 'Não incluído'}
                                                 </span>
                                             </p>
+                                            <p className="mt-0.5 text-[11px] font-medium text-slate-700">
+                                                Alertas Processuais:{' '}
+                                                <span className={p.inclui_alertas ? 'text-emerald-700' : 'text-slate-400'}>
+                                                    {p.inclui_alertas ? 'Incluído' : 'Não incluído'}
+                                                </span>
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
@@ -409,13 +419,14 @@ export default function Planos({ planos }: Props) {
                         form.data.inclui_faturamento_cliente,
                         form.data.inclui_calculadora,
                         form.data.inclui_mni,
+                        form.data.inclui_alertas,
                     ].filter(Boolean).length;
 
                     const abas: { id: AbaModalPlano; label: string; badge?: string }[] = [
                         { id: 'cadastro', label: 'Cadastro' },
                         { id: 'valores', label: 'Valores' },
                         { id: 'limites', label: 'Limites' },
-                        { id: 'recursos', label: 'Recursos', badge: `${recursosAtivosCount}/8` },
+                        { id: 'recursos', label: 'Recursos', badge: `${recursosAtivosCount}/9` },
                     ];
 
                     return (
@@ -896,6 +907,18 @@ export default function Planos({ planos }: Props) {
                                                             className="rounded border-slate-300"
                                                         />
                                                         Incluir Cofre MNI 2.2.2 &amp; Certificado Digital A1 (consulta em tempo real eproc/PJe)
+                                                    </label>
+                                                </div>
+
+                                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                                    <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={form.data.inclui_alertas}
+                                                            onChange={(e) => form.setData('inclui_alertas', e.target.checked)}
+                                                            className="rounded border-slate-300"
+                                                        />
+                                                        Incluir Alertas Automáticos de Movimentações por E-mail (Advogado e Cliente)
                                                     </label>
                                                 </div>
                                             </div>

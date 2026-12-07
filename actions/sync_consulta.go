@@ -115,7 +115,9 @@ func SincronizarMovimentacoesEmProcExistente(ctx context.Context, proc *models.P
 		jaExiste["k:"+ex.DataFormatada+"|"+strings.ToLower(strings.TrimSpace(ex.Descricao))] = true
 	}
 
+	primeiraCarga := proc.UltimoSincronizadoEm == nil
 	novas := 0
+	var movsCriadas []models.ProcessoMovimentacao
 	for _, m := range apiProc.Movimentacoes {
 		k1 := ""
 		if m.IDExterno != "" {
@@ -152,6 +154,7 @@ func SincronizarMovimentacoesEmProcExistente(ctx context.Context, proc *models.P
 		}
 		if err := model.Create(ctx, &mov); err == nil {
 			novas++
+			movsCriadas = append(movsCriadas, mov)
 			if k1 != "" {
 				jaExiste[k1] = true
 			}
@@ -163,6 +166,10 @@ func SincronizarMovimentacoesEmProcExistente(ctx context.Context, proc *models.P
 	if metaChanged || novas > 0 || proc.UltimoSincronizadoEm == nil || now.Sub(*proc.UltimoSincronizadoEm) >= 2*time.Minute {
 		proc.UltimoSincronizadoEm = &now
 		_ = model.Save(ctx, proc)
+	}
+
+	if len(movsCriadas) > 0 {
+		_ = EnfileirarAlertasDeMovimentacoes(ctx, proc, movsCriadas, primeiraCarga)
 	}
 
 	return novas

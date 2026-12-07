@@ -47,6 +47,11 @@ type Cliente struct {
 	FaturamentoClienteHabilitado  bool                   `json:"faturamento_cliente_habilitado"`
 	CalculadoraHabilitada         bool                   `json:"calculadora_habilitada"`
 	MNIHabilitado                 bool                   `json:"mni_habilitado" db:"mni_habilitado"`
+	AlertasHabilitados            bool                   `json:"alertas_habilitados" db:"alertas_habilitados"`
+	AlertaEmailAtivo              bool                   `json:"alerta_email_ativo" db:"alerta_email_ativo"`
+	AlertaEmailDestino            string                 `json:"alerta_email_destino" db:"alerta_email_destino"`
+	AlertaJanelaInicio            string                 `json:"alerta_janela_inicio" db:"alerta_janela_inicio"`
+	AlertaJanelaFim               string                 `json:"alerta_janela_fim" db:"alerta_janela_fim"`
 	WhitelabelNome                string                 `json:"whitelabel_nome" db:",default"`
 	WhitelabelCabecalho           string                 `json:"whitelabel_cabecalho" db:",default"`
 	WhitelabelLogoURL             string                 `json:"whitelabel_logo_url" db:",default"`

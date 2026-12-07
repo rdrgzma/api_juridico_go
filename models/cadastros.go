@@ -40,6 +40,8 @@ type ProcessoJuridico struct {
 	Fase                 string     `json:"fase" db:",default"`
 	ValorCausaCentavos   int64      `json:"valor_causa_centavos" db:",default"`
 	Observacoes          string     `json:"observacoes" db:",default"`
+	NotificarAdvogado    bool       `json:"notificar_advogado" db:"notificar_advogado"`
+	NotificarCliente     bool       `json:"notificar_cliente" db:"notificar_cliente"`
 	UltimoSincronizadoEm *time.Time `json:"ultimo_sincronizado_em"`
 	CreatedAt            time.Time  `json:"created_at"`
 	UpdatedAt            time.Time  `json:"updated_at"`

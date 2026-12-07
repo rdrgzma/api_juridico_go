@@ -21,6 +21,11 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 		return nil
 	}).EveryFiveMinutes().WithoutOverlappingFor(4 * time.Minute)
 
+	s.Call("processar-fila-alertas-email", func(ctx context.Context) error {
+		_, _, _ = actions.ProcessarFilaAlertasEmail(ctx, 200)
+		return nil
+	}).EveryFiveMinutes().WithoutOverlappingFor(4 * time.Minute)
+
 	s.Call("sincronizar-carteiras-madrugada", func(ctx context.Context) error {
 		_, _, _ = actions.SincronizarCarteirasEmLote(ctx, 500)
 		return nil

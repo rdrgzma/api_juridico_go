@@ -28,6 +28,7 @@ interface PlanoOption {
     inclui_faturamento_cliente: boolean;
     inclui_calculadora: boolean;
     inclui_mni: boolean;
+    inclui_alertas: boolean;
     ativo: boolean;
 }
 
@@ -53,6 +54,7 @@ interface ClienteRow {
     faturamento_cliente_habilitado: boolean;
     calculadora_habilitada: boolean;
     mni_habilitado: boolean;
+    alertas_habilitados: boolean;
     ativo: boolean;
     observacoes: string | null;
     chaves_ativas: number;
@@ -130,6 +132,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         inclui_faturamento_cliente: false,
         inclui_calculadora: false,
         inclui_mni: false,
+        inclui_alertas: false,
     };
 
     const form = useForm({
@@ -153,6 +156,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         faturamento_cliente_habilitado: Boolean(planoDefault.inclui_faturamento_cliente),
         calculadora_habilitada: Boolean(planoDefault.inclui_calculadora),
         mni_habilitado: Boolean(planoDefault.inclui_mni),
+        alertas_habilitados: Boolean(planoDefault.inclui_alertas),
         ativo: true,
         observacoes: '',
         senha_portal: '',
@@ -183,6 +187,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             faturamento_cliente_habilitado: Boolean(planoDefault.inclui_faturamento_cliente),
             calculadora_habilitada: Boolean(planoDefault.inclui_calculadora),
             mni_habilitado: Boolean(planoDefault.inclui_mni),
+            alertas_habilitados: Boolean(planoDefault.inclui_alertas),
             ativo: true,
             observacoes: '',
             senha_portal: '',
@@ -215,6 +220,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             faturamento_cliente_habilitado: Boolean(c.faturamento_cliente_habilitado),
             calculadora_habilitada: Boolean(c.calculadora_habilitada),
             mni_habilitado: Boolean(c.mni_habilitado),
+            alertas_habilitados: Boolean(c.alertas_habilitados),
             ativo: c.ativo,
             observacoes: c.observacoes ?? '',
             senha_portal: '',
@@ -246,6 +252,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             faturamento_cliente_habilitado: Boolean(encontrado.inclui_faturamento_cliente),
             calculadora_habilitada: Boolean(encontrado.inclui_calculadora),
             mni_habilitado: Boolean(encontrado.inclui_mni),
+            alertas_habilitados: Boolean(encontrado.inclui_alertas),
         }));
     }
 
@@ -538,6 +545,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                         form.data.faturamento_cliente_habilitado,
                         form.data.calculadora_habilitada,
                         form.data.mni_habilitado,
+                        form.data.alertas_habilitados,
                     ].filter(Boolean).length;
 
                     return (
@@ -550,7 +558,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                 { id: 'dados', label: 'Dados Gerais' },
                                 { id: 'plano', label: 'Plano & Perfil' },
                                 { id: 'limites', label: 'Limites' },
-                                { id: 'recursos', label: 'Recursos', badge: `${recursosClienteCount}/8` },
+                                { id: 'recursos', label: 'Recursos', badge: `${recursosClienteCount}/9` },
                             ]}
                             activeTab={abaModal}
                             onTabChange={(id) => setAbaModal(id as AbaModalCliente)}
@@ -974,6 +982,18 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                 className="rounded border-slate-300"
                                             />
                                             Habilitar Cofre MNI 2.2.2 &amp; Certificado A1 (consulta em tempo real eproc/PJe)
+                                        </label>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.alertas_habilitados}
+                                                onChange={(e) => form.setData('alertas_habilitados', e.target.checked)}
+                                                className="rounded border-slate-300"
+                                            />
+                                            Habilitar Alertas Automáticos de Movimentações por E-mail
                                         </label>
                                     </div>
                                 </div>
