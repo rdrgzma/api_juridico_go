@@ -76,9 +76,9 @@ jobs:
       - name: Verificar Secrets da VPS
         id: check_secrets
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_HOST: ${{ secrets.VPS_HOST || vars.VPS_HOST }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD || vars.VPS_PASSWORD }}
         run: |
           HAS_HOST="false"; [ -n "$VPS_HOST" ] && HAS_HOST="true"
           HAS_PASS="false"; [ -n "$VPS_PASSWORD" ] && HAS_PASS="true"
@@ -88,18 +88,18 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Secret VPS_PASSWORD (ou VPS_SSH_KEY) não encontrado no escopo Repository secrets."
+            echo "::warning::Secret VPS_PASSWORD (ou VPS_SSH_KEY) não encontrado em Settings -> Secrets and variables -> Actions (Secrets ou Variables)."
           fi
 
       - name: Implantar na VPS via SSH com Healthcheck & Rollback Automático
         if: steps.check_secrets.outputs.enabled == 'true'
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.VPS_HOST || '216.22.27.78' }}
-          username: ${{ secrets.VPS_USER || 'root' }}
+          host: ${{ secrets.VPS_HOST || vars.VPS_HOST || '216.22.27.78' }}
+          username: ${{ secrets.VPS_USER || vars.VPS_USER || 'root' }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          port: ${{ secrets.VPS_PORT || 22 }}
+          password: ${{ secrets.VPS_PASSWORD || vars.VPS_PASSWORD }}
+          port: ${{ secrets.VPS_PORT || vars.VPS_PORT || 22 }}
           command_timeout: 10m
           script: |
             set -euo pipefail
