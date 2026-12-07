@@ -5,7 +5,7 @@
 Plataforma jurídica full-stack unificada construída em **Laravel for Go** (`go.laravel.com`) + **Inertia.js v3** + **React 19** + **TypeScript** + **Tailwind CSS v4** + **SQLite**.
 
 Reúne em um único binário Go de alta performance:
-- **API REST Jurídica (`/v1/*`)** com documentação Swagger (`/docs` e `/openapi.json`), rate limit dinâmico por minuto, header `X-API-Version` e cota mensal atômica;
+- **API REST Jurídica (`/v1/*`)** com documentação Swagger restrita (`/docs` e `/openapi.json` para Admins e clientes `api` / `ambos`), rate limit dinâmico por minuto, header `X-API-Version` e cota mensal atômica;
 - **Calculadora Judicial Pública & Integrada ao Painel (`/calculadora` e `/portal/calculadora`)** com emissão de **Laudo A4 certificado com QR Code**, validação pública (`/validar/{uuid}`), atualização 1-clique e vínculo direto a processos e relatórios;
 - **Portal do Cliente (`/portal`)** com sidebar recolhível por grupos e isolamento entre perfis **`Somente API`**, **`Cliente Web`** (todos os recursos da API no painel visual, sem código) e **`Web + API`**;
 - **Carteira de Clientes & Processos (`/portal/clientes-adv` e `/portal/processos`)** com PF/PJ simultâneo, detecção e vínculo automático por CPF/CNPJ e polos, histórico de movimentações atualizado automaticamente pelas consultas (DataJud/DJEN), comentários, agendamento direto e vínculo de cálculos;
@@ -36,7 +36,7 @@ Reúne em um único binário Go de alta performance:
 | `GET /validar/{uuid}` | Verificação pública da assinatura SHA-256 do laudo |
 | `GET /saude` | Check público da API com versão, commit, build e versão Go (`{"ok":true,"versao":"2.1.1",...}` + header `X-API-Version`) |
 | `GET /up` | Healthcheck nativo do servidor HTTP |
-| `GET /docs` e `/openapi.json` | Documentação Swagger UI e especificação OpenAPI `3.1.0` |
+| `GET /docs` e `/openapi.json` | Documentação Swagger UI e especificação OpenAPI `3.1.0` *(restrita a Admins e clientes com perfil API ou Web+API)* |
 | `GET /login` | Autenticação unificada (redireciona Admin → `/admin`, Cliente Web → `/portal/web`, API/Ambos → `/portal`) |
 
 ### 2. Portal do Cliente (`/portal`)

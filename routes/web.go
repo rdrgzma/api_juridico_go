@@ -22,6 +22,7 @@ import (
 	adminplanos "app/handlers/admin/planos"
 	adminproxy "app/handlers/admin/proxy"
 	adminusos "app/handlers/admin/usos"
+	"app/handlers/api/saude"
 	"app/handlers/calculadora"
 	"app/handlers/laudos"
 	portalcalculos "app/handlers/portal/calculos"
@@ -69,6 +70,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	authed := route.Middleware(auth.Authenticate{})
 	authed.Post("/logout", sessions.Destroy).Name("logout")
+
+	// Documentação Swagger / OpenAPI (restrita a Admins e clientes com perfil API ou Web+API)
+	authed.Get("/openapi.json", saude.OpenAPI).Name("api.openapi")
+	authed.Get("/docs", saude.Docs).Name("api.docs")
 
 	// Portal do Cliente (/portal)
 	portal := authed.Prefix("/portal")

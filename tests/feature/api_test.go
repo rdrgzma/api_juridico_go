@@ -49,17 +49,64 @@ func createClienteComChave(t *testing.T, client *laraveltest.Client, limiteMensa
 func TestPublicHealthAndSwaggerRoutes(t *testing.T) {
 	client := tests.New(t)
 
+	// Check de saúde continua público
 	client.GetJSON("/saude").
 		AssertOK().
 		AssertJSONPath("ok", true)
 
-	client.Get("/openapi.json").
+	// Documentação Swagger e OpenAPI não são públicas
+	client.Get("/docs").AssertRedirect("/login")
+	client.Get("/openapi.json").AssertRedirect("/login")
+	client.GetJSON("/openapi.json").AssertStatus(http.StatusUnauthorized)
+
+	// Admin sem cliente vinculado acessa /docs e /openapi.json
+	admin := client.Create(factories.User, func(u *models.User) {
+		u.Role = models.RoleAdmin
+		u.Ativo = true
+		u.ClienteID = nil
+	})
+	asAdmin := client.ActingAs(&admin)
+	asAdmin.Get("/openapi.json").
 		AssertOK().
 		AssertSee("openapi")
-
-	client.Get("/docs").
+	asAdmin.Get("/docs").
 		AssertOK().
 		AssertSee("SwaggerUIBundle")
+
+	// Cliente exclusivo Web NÃO acessa documentação da API
+	_, userWeb, _ := createPortalUserComPerfil(t, client, "docs-web@empresa.com.br", "segredo123", models.PerfilWeb, 100)
+	asWeb := client.ActingAs(&userWeb)
+	asWeb.Get("/openapi.json").AssertStatus(http.StatusForbidden)
+	asWeb.Get("/docs").AssertStatus(http.StatusForbidden)
+
+	// Cliente API acessa /docs e /openapi.json
+	_, userAPI, _ := createPortalUserComPerfil(t, client, "docs-api@empresa.com.br", "segredo123", models.PerfilAPI, 100)
+	asAPI := client.ActingAs(&userAPI)
+	asAPI.Get("/openapi.json").
+		AssertOK().
+		AssertSee("openapi")
+	asAPI.Get("/docs").
+		AssertOK().
+		AssertSee("SwaggerUIBundle")
+
+	// Cliente Web+API (ambos) acessa /docs e /openapi.json
+	_, userAmbos, _ := createPortalUserComPerfil(t, client, "docs-ambos@empresa.com.br", "segredo123", models.PerfilAmbos, 100)
+	asAmbos := client.ActingAs(&userAmbos)
+	asAmbos.Get("/openapi.json").
+		AssertOK().
+		AssertSee("openapi")
+	asAmbos.Get("/docs").
+		AssertOK().
+		AssertSee("SwaggerUIBundle")
+
+	// Cliente API suspenso não acessa documentação
+	clienteSuspenso, userSuspenso, _ := createPortalUserComPerfil(t, client, "docs-suspenso@empresa.com.br", "segredo123", models.PerfilAPI, 100)
+	if _, err := db.Exec(client.Context(), "UPDATE clientes SET ativo = ? WHERE id = ?", false, clienteSuspenso.ID); err != nil {
+		t.Fatal(err)
+	}
+	asSuspenso := client.ActingAs(&userSuspenso)
+	asSuspenso.Get("/openapi.json").AssertStatus(http.StatusForbidden)
+	asSuspenso.Get("/docs").AssertStatus(http.StatusForbidden)
 }
 
 func TestAPIAuthenticationBoundaries(t *testing.T) {

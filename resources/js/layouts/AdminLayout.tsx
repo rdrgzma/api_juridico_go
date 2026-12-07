@@ -356,6 +356,14 @@ export default function AdminLayout({ title, subtitle, children }: AdminLayoutPr
                                     {page.props.appBuild.commit ? ` · ${page.props.appBuild.commit}` : ''}
                                 </a>
                             )}
+                            <a
+                                href="/docs"
+                                target="_blank"
+                                rel="noreferrer"
+                                className="hidden whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 sm:inline-flex"
+                            >
+                                Docs API ↗
+                            </a>
                             <Link
                                 href="/portal/calculadora"
                                 className="hidden whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 sm:inline-flex"

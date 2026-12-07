@@ -212,14 +212,6 @@ export default function Login() {
                             <Link href="/calculadora" className="font-medium text-slate-700 hover:text-indigo-600">
                                 Calculadora
                             </Link>
-                            <a
-                                href="/docs"
-                                target="_blank"
-                                rel="noreferrer"
-                                className="font-medium text-slate-700 hover:text-indigo-600"
-                            >
-                                Documentação API
-                            </a>
                         </div>
                     </div>
                 </main>
