@@ -74,6 +74,7 @@ func ValidarCNJ(r *web.Request) *web.Response {
 			Segmento:      parsed.NomeSegmento,
 			Ano:           parsed.Ano,
 			OrigemCodigo:  parsed.OrigemCodigo,
+			LinkTribunal:  cnj.GerarLinkTribunal(parsed.Formatado, parsed.Tribunal, "", parsed.OrigemCodigo),
 		})
 	})
 }
@@ -142,21 +143,23 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 
 	return portalctx.ExecutarComCota(r, cliente, "web:processos.consultar", "/portal/web/processos/consultar", true, func() *web.Response {
 		inicio := time.Now()
+		linkTribunal := cnj.GerarLinkTribunal(parsed.Formatado, parsed.Tribunal, "", parsed.OrigemCodigo)
 		proc, avisos, err := services.From(r).Orquestrador.ConsultarProcessoDetalhado(r, parsed.Formatado, comPublicacoes, modo)
 		if err != nil {
 			if errors.Is(err, domain.ErrNumeroInvalido) {
 				return erroJSON(http.StatusUnprocessableEntity, "numero_invalido", "Número fora do padrão CNJ.")
 			}
-			return mapFonteErro(err)
+			return mapFonteErroTribunal(err, parsed.Tribunal, linkTribunal)
 		}
 
 		if proc == nil {
 			if len(avisos) > 0 {
-				return erroJSON(http.StatusServiceUnavailable, "fonte_indisponivel", strings.Join(avisos, " ")).
+				return erroJSONTribunal(http.StatusServiceUnavailable, "fonte_indisponivel", strings.Join(avisos, " "), parsed.Tribunal, linkTribunal).
 					WithHeader("Retry-After", "30")
 			}
-			return erroJSON(http.StatusNotFound, "processo_nao_encontrado",
-				"O processo não aparece no DataJud nem no DJEN. Processos recentes ou em segredo de justiça podem não constar nas bases públicas.")
+			return erroJSONTribunal(http.StatusNotFound, "processo_nao_encontrado",
+				"O processo não aparece no DataJud nem no DJEN. Processos recentes, eletrônicos sem publicação no diário ou em segredo de justiça podem ser consultados diretamente no portal do tribunal.",
+				parsed.Tribunal, linkTribunal)
 		}
 
 		novasMovs, naCarteira, procCarteiraID := actions.SincronizarMovimentacoesDeConsulta(r, cliente.ID, proc)
@@ -179,22 +182,32 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 }
 
 func erroJSON(status int, codigo, mensagem string) *web.Response {
+	return erroJSONTribunal(status, codigo, mensagem, "", "")
+}
+
+func erroJSONTribunal(status int, codigo, mensagem, tribunal, linkTribunal string) *web.Response {
 	return web.JSON(domain.RespostaErro{
 		OK: false,
 		Erro: domain.ErroCorpo{
-			Codigo:   codigo,
-			Mensagem: mensagem,
+			Codigo:       codigo,
+			Mensagem:     mensagem,
+			Tribunal:     tribunal,
+			LinkTribunal: linkTribunal,
 		},
 	}).WithStatus(status)
 }
 
 func mapFonteErro(err error) *web.Response {
+	return mapFonteErroTribunal(err, "", "")
+}
+
+func mapFonteErroTribunal(err error, tribunal, linkTribunal string) *web.Response {
 	var apiErr *domain.ErroAPI
 	if errors.Is(err, domain.ErrFonteIndisponivel) || (errors.As(err, &apiErr) && apiErr.Status == http.StatusServiceUnavailable) {
-		return erroJSON(http.StatusServiceUnavailable, "fonte_indisponivel",
-			"A fonte oficial do CNJ não respondeu. Tente novamente em instantes.").
+		return erroJSONTribunal(http.StatusServiceUnavailable, "fonte_indisponivel",
+			"A fonte oficial do CNJ não respondeu. Tente novamente em instantes.", tribunal, linkTribunal).
 			WithHeader("Retry-After", "30")
 	}
-	return erroJSON(http.StatusBadGateway, "falha_na_fonte",
-		"A fonte oficial do CNJ devolveu uma resposta inesperada.")
+	return erroJSONTribunal(http.StatusBadGateway, "falha_na_fonte",
+		"A fonte oficial do CNJ devolveu uma resposta inesperada.", tribunal, linkTribunal)
 }

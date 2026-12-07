@@ -41,6 +41,7 @@ interface CNJResult {
     segmento?: string;
     ano?: number;
     origem_codigo?: number;
+    link_tribunal?: string;
 }
 
 interface ExisteResult {
@@ -111,6 +112,7 @@ export default function Processos({ cota: cotaInicial }: Props) {
     const [comPublicacoes, setComPublicacoes] = useState(true);
     const [loading, setLoading] = useState<'cnj' | 'existe' | 'consultar' | null>(null);
     const [erro, setErro] = useState<string | null>(null);
+    const [erroTribunal, setErroTribunal] = useState<{ tribunal?: string; link?: string } | null>(null);
     const page = usePage<{
         auth?: { user?: { role?: string } | null };
         portalCliente?: { permite_agenda?: boolean } | null;
@@ -213,6 +215,7 @@ export default function Processos({ cota: cotaInicial }: Props) {
 
     async function handleValidarCNJ() {
         setErro(null);
+        setErroTribunal(null);
         setLoading('cnj');
         try {
             const res = await fetch('/portal/web/processos/validar-cnj', {
@@ -236,6 +239,7 @@ export default function Processos({ cota: cotaInicial }: Props) {
 
     async function handleExiste() {
         setErro(null);
+        setErroTribunal(null);
         setLoading('existe');
         try {
             const res = await fetch('/portal/web/processos/existe', {
@@ -260,6 +264,7 @@ export default function Processos({ cota: cotaInicial }: Props) {
     async function handleConsultar(e: FormEvent) {
         e.preventDefault();
         setErro(null);
+        setErroTribunal(null);
         setLoading('consultar');
         try {
             const res = await fetch('/portal/web/processos/consultar', {
@@ -271,6 +276,12 @@ export default function Processos({ cota: cotaInicial }: Props) {
             const data = await res.json();
             if (!res.ok) {
                 setErro(data?.erro?.mensagem || 'Não foi possível consultar o processo.');
+                if (data?.erro?.link_tribunal) {
+                    setErroTribunal({
+                        tribunal: data?.erro?.tribunal,
+                        link: data?.erro?.link_tribunal,
+                    });
+                }
                 setProcResp(null);
                 return;
             }
@@ -441,26 +452,48 @@ export default function Processos({ cota: cotaInicial }: Props) {
                 {erro && (
                     <div
                         role="alert"
-                        className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
+                        className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900"
                     >
-                        {erro}
+                        <span>{erro}</span>
+                        {erroTribunal?.link && (
+                            <a
+                                href={erroTribunal.link}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-semibold text-rose-900 shadow-2xs transition hover:bg-rose-100"
+                            >
+                                Consultar direto no {erroTribunal.tribunal || 'Tribunal'} ↗
+                            </a>
+                        )}
                     </div>
                 )}
 
                 {/* Resultado Validação CNJ */}
                 {cnjResp && (
                     <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                             <h2 className="text-sm font-semibold text-slate-900">Validação Estrutural CNJ</h2>
-                            <span
-                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                                    cnjResp.valido
-                                        ? 'bg-emerald-100 text-emerald-800'
-                                        : 'bg-rose-100 text-rose-800'
-                                }`}
-                            >
-                                {cnjResp.valido ? 'CNJ Válido' : 'Dígito / Formato Inválido'}
-                            </span>
+                            <div className="flex items-center gap-2">
+                                {cnjResp.link_tribunal && (
+                                    <a
+                                        href={cnjResp.link_tribunal}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="text-xs font-semibold text-indigo-600 hover:underline"
+                                    >
+                                        Abrir no {cnjResp.tribunal || 'tribunal'} ↗
+                                    </a>
+                                )}
+                                <span
+                                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                        cnjResp.valido
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : 'bg-rose-100 text-rose-800'
+                                    }`}
+                                >
+                                    {cnjResp.valido ? 'CNJ Válido' : 'Dígito / Formato Inválido'}
+                                </span>
+                            </div>
                         </div>
                         <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
                             <div>

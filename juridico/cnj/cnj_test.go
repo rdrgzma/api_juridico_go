@@ -78,3 +78,15 @@ func TestCNJ_Valido(t *testing.T) {
 		})
 	}
 }
+
+func TestGerarLinkTribunalTJRSDeepLink(t *testing.T) {
+	p := cnj.Parse("50024303220268210141")
+	if !p.Valido || p.Tribunal != "TJRS" || p.OrigemCodigo != 141 {
+		t.Fatalf("parse inesperado para CNJ TJRS: %+v", p)
+	}
+	got := cnj.GerarLinkTribunal(p.Formatado, p.Tribunal, "", p.OrigemCodigo)
+	want := "https://consulta.tjrs.jus.br/consulta-processual/processo/resumo?numeroProcesso=50024303220268210141&codComarca=141"
+	if got != want {
+		t.Fatalf("esperava %q, obteve %q", want, got)
+	}
+}

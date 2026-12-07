@@ -210,7 +210,10 @@ func GerarLinkTribunal(numeroCNJ string, tribunal string, grau string, origemCod
 		return "http://www4.tjrj.jus.br/consultaProcessoWebV2/consultaProc.do"
 
 	case "TJRS":
-		return "https://eproc1g.tjrs.jus.br/eproc/externo_controlador.php?acao=processo_consulta_publica"
+		if len(digitos) == 20 && origemCodigo > 0 {
+			return fmt.Sprintf("https://consulta.tjrs.jus.br/consulta-processual/processo/resumo?numeroProcesso=%s&codComarca=%d", digitos, origemCodigo)
+		}
+		return "https://consulta.tjrs.jus.br/consulta-processual/"
 
 	case "TJPR":
 		return "https://projudi.tjpr.jus.br/projudi/"

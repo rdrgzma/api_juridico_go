@@ -149,6 +149,7 @@ type RespostaCNJ struct {
 	Segmento      string `json:"segmento,omitempty"`
 	Ano           int    `json:"ano,omitempty"`
 	OrigemCodigo  int    `json:"origem_codigo,omitempty"`
+	LinkTribunal  string `json:"link_tribunal,omitempty"`
 }
 
 type ResumoProcesso struct {
@@ -198,9 +199,11 @@ type ErroDetalhe struct {
 }
 
 type ErroCorpo struct {
-	Codigo   string        `json:"codigo"`
-	Mensagem string        `json:"mensagem"`
-	Detalhes []ErroDetalhe `json:"detalhes,omitempty"`
+	Codigo       string        `json:"codigo"`
+	Mensagem     string        `json:"mensagem"`
+	Tribunal     string        `json:"tribunal,omitempty"`
+	LinkTribunal string        `json:"link_tribunal,omitempty"`
+	Detalhes     []ErroDetalhe `json:"detalhes,omitempty"`
 }
 
 type RespostaErro struct {

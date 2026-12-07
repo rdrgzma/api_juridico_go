@@ -33,5 +33,6 @@ func Show(r *web.Request) *web.Response {
 		Segmento:      parsed.NomeSegmento,
 		Ano:           parsed.Ano,
 		OrigemCodigo:  parsed.OrigemCodigo,
+		LinkTribunal:  jurcnj.GerarLinkTribunal(parsed.Formatado, parsed.Tribunal, "", parsed.OrigemCodigo),
 	})
 }
