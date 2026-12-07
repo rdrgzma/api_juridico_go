@@ -59,8 +59,8 @@ func API(route *routing.Router, cfg *config.Config) {
 
 	// Rotas com dedução atômica de cota mensal
 	cobravel := route.Middleware(appmw.APIKey{Cobravel: true})
-	cobravel.Get("/processos/{numero}", processos.Show).Name("api.processos.show")
-	cobravel.Post("/processos/consultar", processos.Store).Name("api.processos.store")
+	cobravel.Get("/processos/{numero}", processos.Show).Timeout(30 * time.Second).Name("api.processos.show")
+	cobravel.Post("/processos/consultar", processos.Store).Timeout(30 * time.Second).Name("api.processos.store")
 	cobravel.Get("/oab/{uf}/{numero}/processos", oab.Processos).Name("api.oab.processos")
 	cobravel.Get("/oab/{uf}/{numero}/publicacoes", oab.Publicacoes).Name("api.oab.publicacoes")
 

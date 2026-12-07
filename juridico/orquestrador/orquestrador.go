@@ -2,6 +2,7 @@ package orquestrador
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -16,13 +17,13 @@ import (
 
 const (
 	ValidadeDataJud      = 6 * time.Hour
-	ValidadeDataJudFalha = 2 * time.Minute
+	ValidadeDataJudFalha = 45 * time.Second
 	ValidadeDiario       = 30 * time.Minute
 	ValidadeDJENFalha    = 45 * time.Second
 	ValidadeConsulta     = 3 * time.Minute
-	orcamentoRapidoDJMS  = 2200 * time.Millisecond
+	orcamentoRapidoDJMS  = 4500 * time.Millisecond
 	orcamentoDJENMS      = 2500 * time.Millisecond
-	orcamentoSemDJENMS   = 7000 * time.Millisecond
+	orcamentoSemDJENMS   = 15000 * time.Millisecond
 )
 
 type Orquestrador struct {
@@ -125,8 +126,8 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 	}
 	chDJ := make(chan resDJ, 1)
 	go func() {
-		// Contexto desacoplado permite concluir aquecimento de cache em background se o retorno rápido ocorrer antes
-		ctxBg, cancelBg := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		// Contexto desacoplado permite concluir aquecimento de cache em background mesmo quando a fila do CNJ demora 20-35s
+		ctxBg, cancelBg := context.WithTimeout(context.WithoutCancel(ctx), 35*time.Second)
 		defer cancelBg()
 		p, err := o.buscarDataJudComCache(ctxBg, procCNJ.Formatado, procCNJ.Digitos)
 		if err == nil && p != nil {
@@ -182,6 +183,7 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 
 	var procDataJud *domain.Processo
 	var errDataJud error
+	djExcedeuOrcamento := false
 
 	// Verifica se DataJud já está pronto ou em cache antes de aguardar orçamento restante
 	select {
@@ -190,13 +192,16 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		errDataJud = r.err
 	default:
 		if !djEmCache && backoffAtivo && len(pubsDJEN) > 0 {
-			avisos = append(avisos, "Dados consolidados via DJEN (DataJud em resfriamento temporário; sincronizando histórico em segundo plano).")
+			avisos = append(avisos, fmt.Sprintf("Dados consolidados via DJEN (DataJud/%s em resfriamento temporário; sincronizando histórico em segundo plano).", procCNJ.Tribunal))
 		} else {
 			orcamento := orcamentoSemDJENMS
 			if len(pubsDJEN) > 0 {
 				orcamento = orcamentoRapidoDJMS
 			}
 			restante := orcamento - time.Since(inicioConsulta)
+			if len(pubsDJEN) > 0 && restante < 1800*time.Millisecond {
+				restante = 1800 * time.Millisecond
+			}
 			if restante < 0 {
 				restante = 0
 			}
@@ -205,8 +210,8 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 				procDataJud = r.proc
 				errDataJud = r.err
 			case <-time.After(restante):
+				djExcedeuOrcamento = true
 				o.cache.Definir(backoffChave, true, ValidadeDataJudFalha)
-				avisos = append(avisos, "O DataJud demorou além do limite rápido; dados consolidados via DJEN enquanto o histórico completo sincroniza em segundo plano.")
 			case <-ctx.Done():
 				return nil, nil, ctx.Err()
 			}
@@ -224,11 +229,29 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 
 	if errDataJud != nil {
 		o.cache.Definir(backoffChave, true, ValidadeDataJudFalha)
-		avisos = append(avisos, "O DataJud não respondeu a tempo, então o histórico profundo de andamentos ficou de fora.")
 	}
 	if errDJEN != nil && comPublicacoes {
 		o.cache.Definir(djenBackoffChave, true, ValidadeDJENFalha)
 		avisos = append(avisos, "O diário eletrônico (DJEN) não respondeu, então as publicações ficaram de fora.")
+	}
+
+	if procDataJud == nil {
+		if len(pubsDJEN) > 0 {
+			if djExcedeuOrcamento {
+				avisos = append(avisos, fmt.Sprintf("O DataJud/CNJ (%s) demorou além do limite rápido; dados consolidados via DJEN enquanto o histórico completo sincroniza em segundo plano.", procCNJ.Tribunal))
+			} else if errDataJud != nil {
+				avisos = append(avisos, fmt.Sprintf("O DataJud/CNJ (%s) está temporariamente indisponível; exibindo dados consolidados via DJEN.", procCNJ.Tribunal))
+			}
+		} else if djExcedeuOrcamento || errDataJud != nil {
+			var apiErr *domain.ErroAPI
+			if errors.As(errDataJud, &apiErr) && apiErr.Codigo == "fonte_sobrecarregada" {
+				avisos = append(avisos, fmt.Sprintf("A base pública do DataJud/CNJ para o %s está temporariamente sobrecarregada no CNJ (fila lotada / HTTP 429) e este processo não possui publicações no DJEN. Sua cota não foi descontada; aguarde alguns instantes e tente novamente.", procCNJ.Tribunal))
+			} else if djExcedeuOrcamento {
+				avisos = append(avisos, fmt.Sprintf("A base pública do DataJud/CNJ para o %s está com lentidão acima do limite no CNJ e este processo não possui publicações no DJEN. Sua cota não foi descontada; a sincronização segue tentando em segundo plano — tente novamente em instantes.", procCNJ.Tribunal))
+			} else {
+				avisos = append(avisos, fmt.Sprintf("A base pública do DataJud/CNJ para o %s não respondeu no momento e este processo não possui publicações no DJEN. Sua cota não foi descontada; tente novamente em instantes.", procCNJ.Tribunal))
+			}
+		}
 	}
 
 	// Nenhuma fonte encontrou nada

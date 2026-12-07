@@ -66,23 +66,36 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 		return nil, err
 	}
 
-	endpoint := fmt.Sprintf("%s/%s/_search", c.baseURL, procCNJ.IndiceDatajud)
+	endpoint := fmt.Sprintf("%s/%s/_search?request_cache=true", c.baseURL, procCNJ.IndiceDatajud)
 
 	headers := make(http.Header)
 	headers.Set("Authorization", fmt.Sprintf("ApiKey %s", c.apiKey))
 
 	var ultimaResp *network.RespostaHTTP
-	espera := 150 * time.Millisecond
+	espera := 250 * time.Millisecond
 
-	timeoutTentativa := c.timeout
-	if timeoutTentativa > 6*time.Second {
-		timeoutTentativa = 6 * time.Second
+	baseTimeout := c.timeout
+	if baseTimeout <= 0 || baseTimeout > 14*time.Second {
+		baseTimeout = 14 * time.Second
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		if rem := time.Until(deadline); rem >= 22*time.Second && c.timeout >= 22*time.Second {
+			baseTimeout = 22 * time.Second
+		}
 	}
 
-	for tentativa := 1; tentativa <= c.tentativas; tentativa++ {
+	maxTentativas := c.tentativas
+	for tentativa := 1; tentativa <= maxTentativas; tentativa++ {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		timeoutTentativa := baseTimeout
+		if deadline, ok := ctx.Deadline(); ok {
+			if rem := time.Until(deadline); rem > 0 && rem < timeoutTentativa {
+				timeoutTentativa = rem
+			}
+		}
+
 		ctxReq, cancel := context.WithTimeout(ctx, timeoutTentativa)
 		resp, err := c.httpCliente.PostJSON(ctxReq, endpoint, payloadBytes, headers)
 		cancel()
@@ -97,11 +110,20 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 				return nil, domain.NovoErroAPI(http.StatusServiceUnavailable, "fonte_indisponivel", "DataJud: chave de API recusada pelo CNJ")
 			}
+			// Quando o Elasticsearch do CNJ rejeita por fila cheia (HTTP 429 em ~200ms),
+			// fazemos até 5 tentativas curtas para aproveitar abertura de vaga na fila.
+			if resp.StatusCode == http.StatusTooManyRequests && c.tentativas > 1 && maxTentativas < 5 {
+				maxTentativas = 5
+			}
 			ultimaResp = resp
 		}
 
-		if tentativa < c.tentativas {
+		if tentativa < maxTentativas {
 			pausa := espera
+			if ultimaResp != nil && ultimaResp.StatusCode == http.StatusTooManyRequests {
+				// Backoff progressivo moderado (350ms -> 600ms -> 950ms -> 1300ms)
+				pausa = time.Duration(350+(tentativa-1)*300) * time.Millisecond
+			}
 			if ultimaResp != nil && ultimaResp.RetryAfter() > 0 {
 				pausa = time.Duration(ultimaResp.RetryAfter()) * time.Second
 			}
@@ -110,11 +132,25 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 				return nil, ctx.Err()
 			case <-time.After(pausa):
 			}
-			espera *= 2
+			if espera < 1500*time.Millisecond {
+				espera *= 2
+			}
 		}
 	}
 
-	return nil, domain.NovoErroAPI(http.StatusServiceUnavailable, "fonte_indisponivel", "DataJud não respondeu após tentativas")
+	if ultimaResp != nil && ultimaResp.StatusCode == http.StatusTooManyRequests {
+		return nil, domain.NovoErroAPI(
+			http.StatusServiceUnavailable,
+			"fonte_sobrecarregada",
+			fmt.Sprintf("O DataJud/CNJ (%s) está com a fila de pesquisas lotada no momento (HTTP 429).", procCNJ.Tribunal),
+		)
+	}
+
+	return nil, domain.NovoErroAPI(
+		http.StatusServiceUnavailable,
+		"fonte_indisponivel",
+		fmt.Sprintf("O DataJud/CNJ (%s) não respondeu após tentativas.", procCNJ.Tribunal),
+	)
 }
 
 func (c *ClienteDataJud) montarProcesso(body []byte, procCNJ *cnj.ProcessoCNJ) (*domain.Processo, error) {
