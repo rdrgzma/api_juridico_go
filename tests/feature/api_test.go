@@ -68,7 +68,9 @@ func TestPublicHealthAndSwaggerRoutes(t *testing.T) {
 	asAdmin := client.ActingAs(&admin)
 	asAdmin.Get("/openapi.json").
 		AssertOK().
-		AssertSee("openapi")
+		AssertSee("openapi").
+		AssertSee("https://juridicosaas.fabricadanet.com.br").
+		AssertDontSee("api.seudominio.com.br")
 	asAdmin.Get("/docs").
 		AssertOK().
 		AssertSee("SwaggerUIBundle")

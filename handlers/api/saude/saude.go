@@ -2,8 +2,11 @@ package saude
 
 import (
 	_ "embed"
+	"encoding/json"
 	"net/http"
+	"strings"
 
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -92,9 +95,60 @@ func Show(r *web.Request) *web.Response {
 	}).WithHeader("X-API-Version", info.Versao)
 }
 
+type openAPIServer struct {
+	URL         string `json:"url"`
+	Description string `json:"description"`
+}
+
+func buildOpenAPIServers(r *web.Request) []openAPIServer {
+	servers := make([]openAPIServer, 0, 3)
+	seen := map[string]struct{}{}
+	add := func(rawURL, desc string) {
+		u := strings.TrimRight(strings.TrimSpace(rawURL), "/")
+		if u == "" {
+			return
+		}
+		if _, exists := seen[u]; exists {
+			return
+		}
+		seen[u] = struct{}{}
+		servers = append(servers, openAPIServer{URL: u, Description: desc})
+	}
+
+	// 1. Origem ativa da requisição (evita erro de CORS no "Try it out" do Swagger)
+	if root := r.Root(); root != "" {
+		add(root, "Servidor Atual")
+	}
+
+	// 2. APP_URL configurado no ambiente (quando diferente do host da requisição)
+	if cfg := config.From(r); cfg != nil && cfg.App.URL != "" {
+		add(cfg.App.URL, "Servidor Configurado (APP_URL)")
+	}
+
+	// 3. Fallbacks oficiais de produção e desenvolvimento
+	add("https://juridicosaas.fabricadanet.com.br", "Servidor de Produção (HTTPS)")
+	add("http://localhost:8000", "Servidor Local de Desenvolvimento")
+
+	return servers
+}
+
 func OpenAPI(r *web.Request) *web.Response {
 	if deny := authorizeAPIDocs(r); deny != nil {
 		return deny
+	}
+
+	var spec map[string]any
+	if err := json.Unmarshal(openAPIJSON, &spec); err == nil {
+		spec["servers"] = buildOpenAPIServers(r)
+		if info, ok := spec["info"].(map[string]any); ok {
+			if v := buildinfo.Current().Versao; v != "" {
+				info["version"] = v
+			}
+		}
+		if payload, err := json.MarshalIndent(spec, "", "  "); err == nil {
+			return web.Text(string(payload)).
+				WithHeader("Content-Type", "application/json; charset=utf-8")
+		}
 	}
 
 	return web.Text(string(openAPIJSON)).
