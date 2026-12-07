@@ -21,6 +21,7 @@ interface SharedProps {
         versao?: string;
         commit?: string;
         built_at?: string;
+        go_version?: string;
     };
     [key: string]: unknown;
 }
@@ -335,6 +336,28 @@ export default function AdminLayout({ title, subtitle, children }: AdminLayoutPr
                         </div>
 
                         <div className="flex shrink-0 items-center gap-2 text-xs">
+                            {page.props.appBuild?.versao && (
+                                <a
+                                    href="/saude"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title={
+                                        [
+                                            `Versão: v${page.props.appBuild.versao}`,
+                                            page.props.appBuild.commit ? `Commit: ${page.props.appBuild.commit}` : '',
+                                            page.props.appBuild.go_version ? page.props.appBuild.go_version : '',
+                                            page.props.appBuild.built_at ? `Build: ${page.props.appBuild.built_at}` : '',
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')
+                                    }
+                                    className="hidden items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 md:inline-flex"
+                                >
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                    v{page.props.appBuild.versao}
+                                    {page.props.appBuild.commit ? ` · ${page.props.appBuild.commit}` : ''}
+                                </a>
+                            )}
                             <Link
                                 href="/portal/calculadora"
                                 className="hidden whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 sm:inline-flex"

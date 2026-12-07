@@ -41,6 +41,7 @@ interface SharedProps {
         versao?: string;
         commit?: string;
         built_at?: string;
+        go_version?: string;
     };
     [key: string]: unknown;
 }
@@ -547,6 +548,19 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                         </div>
 
                         <div className="flex shrink-0 items-center gap-2 text-xs">
+                            {page.props.appBuild?.versao && (
+                                <span
+                                    title={
+                                        page.props.appBuild.built_at
+                                            ? `Build ${page.props.appBuild.commit || 'dev'} em ${page.props.appBuild.built_at}`
+                                            : `Versão v${page.props.appBuild.versao} · ${page.props.appBuild.commit || 'dev'}`
+                                    }
+                                    className="hidden items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-600 sm:inline-flex"
+                                >
+                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                    v{page.props.appBuild.versao}
+                                </span>
+                            )}
                             {user?.role === 'admin' && (
                                 <Link
                                     href="/admin"

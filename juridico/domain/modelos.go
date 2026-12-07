@@ -181,6 +181,8 @@ type RespostaOABPublicacoes struct {
 
 type RespostaConta struct {
 	OK              bool   `json:"ok"`
+	VersaoAPI       string `json:"versao_api,omitempty"`
+	Commit          string `json:"commit,omitempty"`
 	Cliente         string `json:"cliente"`
 	Plano           string `json:"plano"`
 	LimiteMensal    *int   `json:"limite_mensal"`

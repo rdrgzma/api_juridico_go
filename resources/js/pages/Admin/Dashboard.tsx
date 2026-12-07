@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import AdminLayout from '../../layouts/AdminLayout';
 import { formatBRL } from '../../lib/csrf';
 
@@ -45,6 +45,15 @@ interface Props {
 }
 
 export default function Dashboard({ stats, topClientes, consumo14Dias, eventosRecentes }: Props) {
+    const page = usePage<{
+        appBuild?: {
+            versao?: string;
+            commit?: string;
+            built_at?: string;
+            go_version?: string;
+        };
+    }>();
+    const appBuild = page.props.appBuild;
     const maxDia = Math.max(1, ...consumo14Dias.map((d) => d.total));
 
     return (
@@ -55,6 +64,39 @@ export default function Dashboard({ stats, topClientes, consumo14Dias, eventosRe
                 title="Visão Executiva"
                 subtitle="Receita recorrente (MRR), consumo global da API e funil de leads."
             >
+                {appBuild?.versao && (
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-xs">
+                        <div className="flex flex-wrap items-center gap-2 text-slate-600">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                Versão v{appBuild.versao}
+                            </span>
+                            {appBuild.commit && (
+                                <span className="font-mono text-[11px] text-slate-500">
+                                    Commit <strong className="text-slate-700">{appBuild.commit}</strong>
+                                </span>
+                            )}
+                            {appBuild.go_version && (
+                                <span className="hidden font-mono text-[11px] text-slate-400 sm:inline">
+                                    · {appBuild.go_version}
+                                </span>
+                            )}
+                            {appBuild.built_at && (
+                                <span className="hidden font-mono text-[11px] text-slate-400 md:inline">
+                                    · Build {appBuild.built_at}
+                                </span>
+                            )}
+                        </div>
+                        <a
+                            href="/saude"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-mono text-[11px] font-semibold text-indigo-600 hover:underline"
+                        >
+                            GET /saude ↗
+                        </a>
+                    </div>
+                )}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                         <p className="text-xs font-medium text-slate-500">MRR Ativo</p>

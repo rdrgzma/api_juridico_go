@@ -57,7 +57,7 @@ func Show(r *web.Request) *web.Response {
 		"commit":     info.Commit,
 		"built_at":   info.BuiltAt,
 		"go_version": info.GoVersion,
-	})
+	}).WithHeader("X-API-Version", info.Versao)
 }
 
 func OpenAPI(r *web.Request) *web.Response {

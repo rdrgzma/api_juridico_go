@@ -192,8 +192,23 @@ func TestVinculoCalculoProcessoRelatorioESincronizacaoViaConsulta(t *testing.T) 
 
 func TestSaudeExibeVersaoBuildInfo(t *testing.T) {
 	client := tests.New(t)
-	client.GetJSON("/saude").
+	ver := buildinfo.Current().Versao
+
+	res := client.GetJSON("/saude").
 		AssertOK().
 		AssertJSONPath("ok", true).
-		AssertJSONPath("versao", buildinfo.Current().Versao)
+		AssertJSONPath("versao", ver)
+	if got := res.Header.Get("X-API-Version"); got != ver {
+		t.Fatalf("esperava header X-API-Version=%q em /saude, obteve %q", ver, got)
+	}
+
+	_, _, apiKey := createPortalUserComPerfil(t, client, "check-api-ver@escritorio.com.br", "segredo123", models.PerfilAPI, 100)
+	contaRes := client.WithHeader("X-API-Key", apiKey).
+		GetJSON("/v1/conta").
+		AssertOK().
+		AssertJSONPath("ok", true).
+		AssertJSONPath("versao_api", ver)
+	if got := contaRes.Header.Get("X-API-Version"); got != ver {
+		t.Fatalf("esperava header X-API-Version=%q em /v1/conta, obteve %q", ver, got)
+	}
 }

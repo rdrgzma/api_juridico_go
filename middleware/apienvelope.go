@@ -13,6 +13,7 @@ import (
 
 	"app/juridico/apikey"
 	"app/services"
+	"app/support/buildinfo"
 )
 
 type (
@@ -71,6 +72,7 @@ func (APIEnvelope) Handle(r *web.Request, next web.Next) *web.Response {
 	duracaoMs := time.Since(inicio).Milliseconds()
 
 	res.Header.Set("X-Request-ID", reqID)
+	res.Header.Set("X-API-Version", buildinfo.Current().Versao)
 	res.Header.Set("X-Content-Type-Options", "nosniff")
 	res.Header.Set("X-Frame-Options", "DENY")
 	res.Header.Set("Referrer-Policy", "no-referrer")

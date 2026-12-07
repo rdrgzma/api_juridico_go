@@ -40,7 +40,7 @@ func Options() laravel.Options {
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Replace(middleware.HandleCORS{
 				Paths:          []string{"v1/*", "api/*", "saude", "openapi.json"},
-				ExposedHeaders: []string{"X-Request-ID", "X-Cota-Limite", "X-Cota-Usada", "X-Cota-Restante", "Retry-After"},
+				ExposedHeaders: []string{"X-Request-ID", "X-API-Version", "X-Cota-Limite", "X-Cota-Usada", "X-Cota-Restante", "Retry-After"},
 				MaxAge:         24 * time.Hour,
 			})
 

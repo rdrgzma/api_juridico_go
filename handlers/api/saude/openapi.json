@@ -3,7 +3,7 @@
   "info": {
     "title": "Robô Jurídico — API de Processos",
     "description": "API REST de alta performance para consulta e monitoramento de processos judiciais brasileiros. Consolida em tempo real dados públicos federados do DataJud e DJEN.\n\n### Autenticação\nTodas as rotas de dados exigem o envio da chave no cabeçalho `X-API-Key`.\n\n### Controle de Cotas\nRequisições faturáveis debitam 1 consulta da cota mensal contratada. Em caso de erro (HTTP >= 400), a consulta é estornada automaticamente.",
-    "version": "1.0.0",
+    "version": "2.1.1",
     "contact": {
       "name": "Suporte Robô Jurídico",
       "email": "suporte@empresa.com.br"
@@ -44,7 +44,10 @@
                   "required": ["ok", "versao"],
                   "properties": {
                     "ok": { "type": "boolean", "example": true },
-                    "versao": { "type": "string", "example": "1.0.0" }
+                    "versao": { "type": "string", "example": "2.1.1" },
+                    "commit": { "type": "string", "example": "2e5a0c2" },
+                    "built_at": { "type": "string", "example": "2026-12-07T00:50:28Z" },
+                    "go_version": { "type": "string", "example": "go1.27.4" }
                   }
                 }
               }

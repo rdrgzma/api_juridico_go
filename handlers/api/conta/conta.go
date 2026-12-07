@@ -12,6 +12,7 @@ import (
 	"app/juridico/domain"
 	appmw "app/middleware"
 	"app/services"
+	"app/support/buildinfo"
 )
 
 func Show(r *web.Request) *web.Response {
@@ -21,11 +22,14 @@ func Show(r *web.Request) *web.Response {
 			"Envie uma chave válida no cabeçalho X-API-Key.")
 	}
 
+	build := buildinfo.Current()
 	reiniciaEm := apikey.InicioDoProximoMesBrasil(date.Now(r)).Format(time.RFC3339)
 
 	if identidade.EhInterna || identidade.LimiteMensal == nil {
 		return web.JSON(domain.RespostaConta{
 			OK:              true,
+			VersaoAPI:       build.Versao,
+			Commit:          build.Commit,
 			Cliente:         identidade.NomeCliente,
 			Plano:           "interno",
 			UsadoNoMes:      0,
@@ -45,6 +49,8 @@ func Show(r *web.Request) *web.Response {
 
 	return web.JSON(domain.RespostaConta{
 		OK:              true,
+		VersaoAPI:       build.Versao,
+		Commit:          build.Commit,
 		Cliente:         identidade.NomeCliente,
 		Plano:           identidade.Plano,
 		LimiteMensal:    &limite,

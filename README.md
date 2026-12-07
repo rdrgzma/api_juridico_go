@@ -1,19 +1,25 @@
 # Robô Jurídico — Plataforma Unificada em Laravel for Go
 
+> **Versão atual:** `v2.1.1` (veja [CHANGELOG.md](CHANGELOG.md) e [docs/CICD.md](docs/CICD.md))
+
 Plataforma jurídica full-stack unificada construída em **Laravel for Go** (`go.laravel.com`) + **Inertia.js v3** + **React 19** + **TypeScript** + **Tailwind CSS v4** + **SQLite**.
 
 Reúne em um único binário Go de alta performance:
-- **API REST Jurídica (`/v1/*`)** com documentação Swagger (`/docs` e `/openapi.json`), rate limit por minuto e cota mensal atômica;
-- **Calculadora Judicial Pública (Lead Magnet)** com emissão de **Laudo A4 certificado com QR Code** e página pública de validação (`/validar/{uuid}`);
-- **Portal do Cliente (`/portal`)** com suporte a perfis **`API`**, **`Cliente Web`** (todos os recursos da API no painel visual, sem código) e **`Web + API`**;
-- **Relatórios de Processos (`/portal/relatorios` e `/v1/relatorios/*`)** com exportação nativa em **PDF**, retorno em **JSON**, controle de cota por plano e geração automática periódica (diária, semanal, quinzenal ou mensal);
-- **Painel Administrativo (`/admin`)** com gestão de **Planos** (criação, edição e transferência de clientes individual ou em lote), **Clientes/Perfis**, **Chaves API**, **CRM Kanban com fluxos personalizáveis**, **API de Automações do CRM (`/v1/crm/*`)**, **Usos Globais** e **Auditoria**.
+- **API REST Jurídica (`/v1/*`)** com documentação Swagger (`/docs` e `/openapi.json`), rate limit dinâmico por minuto, header `X-API-Version` e cota mensal atômica;
+- **Calculadora Judicial Pública & Integrada ao Painel (`/calculadora` e `/portal/calculadora`)** com emissão de **Laudo A4 certificado com QR Code**, validação pública (`/validar/{uuid}`), atualização 1-clique e vínculo direto a processos e relatórios;
+- **Portal do Cliente (`/portal`)** com sidebar recolhível por grupos e isolamento entre perfis **`Somente API`**, **`Cliente Web`** (todos os recursos da API no painel visual, sem código) e **`Web + API`**;
+- **Carteira de Clientes & Processos (`/portal/clientes-adv` e `/portal/processos`)** com PF/PJ simultâneo, detecção e vínculo automático por CPF/CNPJ e polos, histórico de movimentações atualizado automaticamente pelas consultas (DataJud/DJEN), comentários, agendamento direto e vínculo de cálculos;
+- **GED — Gestão Eletrônica de Documentos (`/portal/ged` e `/admin/ged`)** vinculado a clientes e processos, com arquivos globais do escritório e privados por usuário;
+- **Agenda Jurídica (`/portal/agenda`)** com audiências, prazos, integração Google Calendar & Outlook OAuth e exportação `.ics`;
+- **Relatórios de Processos (`/portal/relatorios` e `/v1/relatorios/*`)** com exportação em **PDF** e **JSON**, opção de incluir memórias de cálculo vinculadas, controle de cota/periodicidade e ajuste de fuso horário pelo Admin;
+- **Faturamento & Gateways (`/portal/faturas`, `/admin/financeiro`, `/admin/integracoes`)** com geração e pagamento self-service via **Asaas (PIX Copia e Cola / Boleto)** e **Stripe**;
+- **Painel Administrativo (`/admin`)** com gestão de **Planos** (modais em abas e sincronização completa de perfil, limites e recursos), **Clientes/Perfis**, **Chaves API**, **CRM Kanban**, **Configurações de Data e Hora**, **Config. de Proxy** e **Auditoria**.
 
 ---
 
 ## Stack Tecnológica
 
-- **Backend**: Go 1.24+ · `go.laravel.com` · SQLite (`storage/database.sqlite`)
+- **Backend**: Go 1.27+ · `go.laravel.com` · SQLite (`storage/database.sqlite` com índices compostos)
 - **Frontend**: React 19 · TypeScript · Inertia.js v3 · Tailwind CSS v4 · Vite+ (`vp`)
 - **PDF & QR Code**: Geradores 100% nativos em Go puro (`support/pdf` e `support/qrcode`), sem necessidade de Chrome/Puppeteer ou CGO
 - **Cálculos Financeiros**: Precisão decimal exata com `github.com/shopspring/decimal`
@@ -22,39 +28,47 @@ Reúne em um único binário Go de alta performance:
 
 ## Principais Módulos e Rotas
 
-### 1. Público & Documentação
+### 1. Público & Monitoramento de Versão
 | Rota | Descrição |
 | --- | --- |
 | `GET /` e `/calculadora` | Calculadora Judicial Pública (liquidação, importação/exportação CSV/XLSX, auto-fill CNJ) |
 | `GET /laudo/{uuid}/imprimir` | Laudo Pericial A4 pronto para impressão com QR Code de autenticidade |
 | `GET /validar/{uuid}` | Verificação pública da assinatura SHA-256 do laudo |
-| `GET /saude` | Healthcheck JSON (`{"ok":true,"versao":"2.0.0"}`) |
-| `GET /docs` e `/openapi.json` | Documentação Swagger UI e especificação OpenAPI |
+| `GET /saude` | Check público da API com versão, commit, build e versão Go (`{"ok":true,"versao":"2.1.1",...}` + header `X-API-Version`) |
+| `GET /up` | Healthcheck nativo do servidor HTTP |
+| `GET /docs` e `/openapi.json` | Documentação Swagger UI e especificação OpenAPI `3.1.0` |
 | `GET /login` | Autenticação unificada (redireciona Admin → `/admin`, Cliente Web → `/portal/web`, API/Ambos → `/portal`) |
 
 ### 2. Portal do Cliente (`/portal`)
-- **`/portal`** — Meu Plano, Cota Mensal e gráfico de consumo (14 dias)
+- **`/portal`** — Meu Plano, Cota Mensal, perfil ativo e gráfico de consumo (14 dias)
+- **`/portal/faturas`** — Histórico de faturas e geração/pagamento self-service via Asaas/Stripe (quando habilitado no plano/cliente)
 - **`/portal/web`** — **Área Web Jurídica** (perfis `web` e `ambos`):
-  - `/portal/web/processos` — Validador CNJ, existência rápida e consulta completa DataJud + DJEN
+  - `/portal/web/processos` — Validador CNJ, existência rápida e consulta completa DataJud + DJEN (sincronizando movimentações inéditas na carteira)
   - `/portal/web/oab` — Processos e publicações/intimações DJEN por OAB/UF
   - `/portal/web/prazos` — Prazos processuais fatais (CPC/2015, CLT, dias corridos) + calendário forense
   - `/portal/web/financeiro` — Revisão de financiamentos (Price, SAC, Gauss) + séries históricas e coletores de índices
   - `/portal/web/webhooks` — Cadastro de monitoramentos push e testador HMAC-SHA256
-- **`/portal/relatorios`** — Relatórios de processos sob demanda ou periódicos, exportação **PDF** e **JSON**, configuração de periodicidade e carteira monitorada
-- **`/portal/chaves`** e **`/portal/documentacao`** — Gestão self-service de chaves `rj_live_*` e documentação (perfis `api` e `ambos`)
-- **`/portal/usos`** e **`/portal/calculos`** — Extrato de uso (Web + API) e histórico de laudos salvos
+- **`/portal/calculadora`** e **`/portal/calculos`** — Calculadora integrada, vínculo manual/automático com processos e atualização 1-clique
+- **`/portal/relatorios`** — Relatórios de processos sob demanda ou periódicos (PDF e JSON), incluindo memórias de cálculo vinculadas
+- **`/portal/clientes-adv`** e **`/portal/processos`** — Carteira de clientes (PF/PJ) e processos (sincronização DataJud/DJEN ou consulta rápida DataJud, histórico de cálculos/movimentações, comentários e agendamento direto)
+- **`/portal/agenda`** — Agenda jurídica com eventos, prazos e sincronização Google/Outlook
+- **`/portal/ged`** — Documentos do escritório e privados por usuário vinculados a clientes e processos
+- **`/portal/equipe`** — Sub-contas da equipe e White-Label (cabeçalho e marca própria em PDFs/laudos)
+- **`/portal/chaves`**, **`/portal/usos`** e **`/portal/documentacao`** — Gestão self-service de chaves `rj_live_*`, extrato de consumo e documentação (área API)
 
 ### 3. Painel Administrativo (`/admin`)
-- **`/admin`** — Dashboard executivo (MRR, clientes ativos, consumo mensal, top clientes e auditoria)
-- **`/admin/clientes`** — CRUD de clientes, perfil (`web` / `api` / `ambos`), cota de consultas e relatórios, e **transferência individual de plano**
-- **`/admin/planos`** — CRUD de planos, inclusão e limite mensal de relatórios, propagação para clientes existentes e **transferência em lote entre planos**
-- **`/admin/leads`** — **CRM Kanban** com drag-and-drop, gestão de fluxos/colunas (`Gerenciar Fluxos`), cadastro manual, conversão em cliente (escolhendo plano e perfil), exportação CSV e emissão de tokens de automação (`rj_crm_*`)
-- **`/admin/chaves`**, **`/admin/usos`**, **`/admin/proxy`**, **`/admin/eventos`**, **`/admin/admins`** — Governança global, **Proxy Residencial DataImpulse** (com teste de IP ao vivo), auditoria e administradores
+- **`/admin`** — Dashboard executivo (MRR, clientes ativos, consumo mensal, leads, auditoria e versão/build em execução)
+- **`/admin/clientes`** — CRUD em abas de clientes, perfil (`web` / `api` / `ambos`), limites, recursos individuais e **transferência individual de plano**
+- **`/admin/planos`** — CRUD em abas de planos, propagação de valores/limites/recursos/perfil para clientes existentes e **transferência em lote**
+- **`/admin/leads`** — **CRM Kanban** com drag-and-drop, fluxos customizáveis, conversão em cliente (herdando todos os recursos do plano) e tokens `rj_crm_*`
+- **`/admin/financeiro`** e **`/admin/integracoes`** — Faturas do SaaS e configuração dos gateways Asaas / Stripe
+- **`/admin/configuracoes`** — Ajuste global de fuso horário, formato de data/hora e offset aplicado aos relatórios e laudos
+- **`/admin/ged`**, **`/admin/proxy`**, **`/admin/chaves`**, **`/admin/usos`**, **`/admin/eventos`**, **`/admin/admins`** — GED administrativo, **Config. de Proxy** (DataImpulse), chaves, usos, auditoria e colaboradores
 
 ### 4. API REST (`/v1/*`)
-- **API de Clientes (`X-API-Key: rj_live_...` ou `Authorization: Bearer ...`)**:
-  - `GET /v1/conta`, `GET /v1/cnj/{numero}`, `GET /v1/processos/{numero}/existe`
-  - `GET /v1/processos/{numero}`, `POST /v1/processos/consultar` *(cobrável)*
+- **API de Clientes (`X-API-Key: rj_live_...` ou `Authorization: Bearer ...`)** — todas as respostas retornam `X-API-Version` e `X-Request-ID`:
+  - `GET /v1/conta` *(retorna cota, rate limit, `versao_api` e `commit`)*, `GET /v1/cnj/{numero}`, `GET /v1/processos/{numero}/existe`
+  - `GET /v1/processos/{numero}`, `POST /v1/processos/consultar` *(cobrável — atualiza movimentações se o processo constar na carteira)*
   - `GET /v1/oab/{uf}/{numero}/processos`, `GET /v1/oab/{uf}/{numero}/publicacoes` *(cobrável)*
   - `GET /v1/calculos/indices`, `GET /v1/calculos/indices/{codigo}/serie`, `POST /v1/calculos/judicial`, `POST /v1/calculos/financiamento`, `POST /v1/calculos/importar-planilha`, `POST /v1/calculos/exportar-planilha`, `POST /v1/calculos/coletar`, `GET /v1/calculos/coletar/status`
   - `POST /v1/prazos/calcular`, `GET /v1/prazos/feriados`
@@ -68,19 +82,22 @@ Reúne em um único binário Go de alta performance:
 ## Estrutura de Pastas
 
 ```text
-├── actions/          # Casos de uso (cálculos, CRM, etapas Kanban, planos, relatórios, auditoria)
-├── bootstrap/        # Configuração central da aplicação, middlewares e Inertia Share
-├── commands/         # Comandos CLI e agendador (coletar-indices, gerar-relatorios)
-├── database/         # Migrations, factories e seeders idempotentes
-├── handlers/         # Controllers HTTP divididos em admin/, api/, portal/, calculadora/, laudos/, sessions/
-├── juridico/         # Motor jurídico (CNJ, DataJud, DJEN/Comunica, calculadora, prazos, webhooks, cache)
-├── middleware/       # APIEnvelope, APIKey, CRMToken e RequireAdmin
-├── models/           # Modelos ORM (User, Cliente, PlanoConfig, Chave, Uso, CalculoSalvo, CRMEtapa, CRMToken, RelatorioProcesso, Webhook, Evento)
-├── resources/        # Frontend React + TypeScript + Tailwind v4 e templates HTML
-├── routes/           # Definição de rotas web.go, api.go e bare.go
-├── services/         # Container de serviços singleton
-├── support/          # Utilitários puros em Go (pdf/, qrcode/)
-└── tests/feature/    # 35 testes automatizados de ponta a ponta
+├── .github/workflows/ # Esteira CI/CD (ci.yml e deploy.yml com release por tag)
+├── actions/           # Casos de uso (cálculos, CRM, planos, relatórios, faturamento, sync via consultas)
+├── bootstrap/         # Configuração central da aplicação, middlewares e Inertia Share
+├── commands/          # Comandos CLI e agendador (coletar-indices, gerar-relatorios)
+├── database/          # Migrations, índices de performance, factories e seeders idempotentes
+├── docs/              # Documentação operacional (CICD.md)
+├── handlers/          # Controllers HTTP divididos em admin/, api/, portal/, calculadora/, laudos/, sessions/
+├── juridico/          # Motor jurídico (CNJ, DataJud, DJEN/Comunica, orquestrador paralelo, proxy pool, calculadora, prazos, cache)
+├── middleware/        # APIEnvelope (X-API-Version / cotas), APIKey, CRMToken e RequireAdmin
+├── models/            # Modelos ORM (Cliente, PlanoConfig, ProcessoJuridico, CalculoSalvo, GedDocumento, Fatura, etc.)
+├── resources/         # Frontend React + TypeScript + Tailwind v4 e templates HTML
+├── routes/            # Definição de rotas web.go, api.go e bare.go
+├── scripts/           # Scripts de deploy idempotente com backup SQLite e rollback automático (deploy.sh)
+├── services/          # Container de serviços singleton
+├── support/           # Utilitários puros em Go (buildinfo/, ged/, pdf/, qrcode/)
+└── tests/feature/     # Suíte de testes automatizados ponta a ponta
 ```
 
 ---
@@ -88,7 +105,7 @@ Reúne em um único binário Go de alta performance:
 ## Execução Local (Desenvolvimento)
 
 ### Pré-requisitos
-- **Go 1.24+**
+- **Go 1.27+**
 - **Node.js 22.18+ / 24+ / 26+** e `npm`
 
 ### Opção 1 — Manual (Windows, Linux ou macOS)
@@ -325,15 +342,16 @@ seudominio.com.br {
 }
 ```
 
-### 7. Rotina de Atualização na VPS
+### 7. Rotina de Atualização na VPS & CI/CD
+
+O repositório conta com pipeline automatizado em [`.github/workflows/ci.yml`](.github/workflows/ci.yml) e [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), além do script idempotente [`scripts/deploy.sh`](scripts/deploy.sh) com backup pré-migração, build com `-ldflags` de versão e rollback automático se `/saude` falhar.
+
+Para detalhes completos de secrets, tags `vX.Y.Z` e rollback, consulte [`docs/CICD.md`](docs/CICD.md). Atualização manual rápida na VPS:
 
 ```bash
 cd /var/www/api_juridico_go
-git pull origin main
-npm ci && npm run build
-go build -ldflags="-s -w" -o robo-juridico .
-./robo-juridico migrate
-sudo systemctl restart robo-juridico robo-juridico-queue
+git fetch --tags origin && git checkout -f main && git pull origin main
+bash scripts/deploy.sh main
 ```
 
 ### 8. Backup Seguro do SQLite em Produção
@@ -354,11 +372,12 @@ sqlite3 /var/www/api_juridico_go/storage/database.sqlite ".backup '/var/backups/
 go vet ./...
 npm run types:check
 
-# Suíte completa de testes unitários e de integração (35 feature tests)
-go test -v ./juridico/... ./tests/feature/...
+# Suíte completa de testes unitários e de integração
+go test -count=1 ./actions/... ./support/... ./juridico/... ./tests/feature/...
 
-# Build de produção do frontend
+# Build de produção do frontend e binário versionado
 npm run build
+go build -ldflags="-s -w -X app/support/buildinfo.Version=$(cat VERSION)" -o robo-juridico .
 
 # Comandos CLI customizados do projeto
 go run . juridico:coletar-indices     # Sincroniza índices oficiais (BCB, IBGE, Tribunais)
