@@ -2,6 +2,15 @@
 
 Todas as mudanças notáveis deste projeto são versionadas com Semantic Versioning (`VERSION`) e implantadas automaticamente pelo pipeline CI/CD em `.github/workflows/`.
 
+## [2.1.1] — 2026-12-06
+### Correções de Planos, Limites e Perfis de Acesso
+- `handlers/admin/planos/planos.go` e `Admin/Planos.tsx`: ao marcar "Aplicar aos clientes atuais deste plano", o perfil padrão (`Web` / `API` / `Web + API`) passa a ser sincronizado junto com preço, cotas e recursos (`aplicar_perfil_aos_clientes`).
+- `Admin/Clientes.tsx`: trocar de plano ao editar cliente (ou clicar em `↺ Puxar perfil, limites e recursos deste plano`) agora preenche automaticamente perfil, cotas, rate limit e módulos do plano. Transferências de plano já trazem `sincPerfil` habilitado por padrão.
+- `juridico/apikey/apikey.go`: chave do rate limiter em memória agora inclui o `rpm` do cliente para aplicar alterações de `limite_por_minuto` imediatamente.
+- `actions/crm.go`: conversão de leads para cliente passa a herdar todos os 7 módulos do plano selecionado (`Calculadora`, `Cadastros Jurídicos`, `GED`, `Agenda`, `Equipe`, `Faturamento`, `Relatórios`).
+- `actions/relatorios.go`: cota mensal `0` com relatórios habilitados passa a bloquear corretamente ao invés de liberar ilimitado.
+- `handlers/admin/clientes/clientes.go`: desativar cliente passa a sincronizar `users.ativo` na mesma hora; `Portal/Dashboard.tsx` lê flags unificadas de `portalCliente`.
+
 ## [2.1.0] — 2026-12-06
 ### Otimizações de Consulta e Banco
 - Reutilização persistente de conexões TCP/TLS para chamadas diretas e via proxy (`ProxyPool` / `ClienteHTTP`).

@@ -192,7 +192,7 @@ func GerarRelatorioProcessos(
 		if err != nil {
 			return models.RelatorioProcesso{}, RelatorioSnapshot{}, err
 		}
-		if cliente.LimiteRelatoriosMes > 0 && cota.UsadosMes >= cliente.LimiteRelatoriosMes {
+		if cota.UsadosMes >= cliente.LimiteRelatoriosMes {
 			return models.RelatorioProcesso{}, RelatorioSnapshot{}, ErrLimiteRelatoriosAtingido
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"app/actions"
 	"app/models"
 	"app/services"
+	"app/support/buildinfo"
 	"app/tests"
 )
 
@@ -194,5 +195,5 @@ func TestSaudeExibeVersaoBuildInfo(t *testing.T) {
 	client.GetJSON("/saude").
 		AssertOK().
 		AssertJSONPath("ok", true).
-		AssertJSONPath("versao", "2.1.0")
+		AssertJSONPath("versao", buildinfo.Current().Versao)
 }

@@ -54,7 +54,7 @@ export default function Planos({ planos }: Props) {
     const [transferOrigem, setTransferOrigem] = useState<PlanoRow | null>(null);
     const [destinoId, setDestinoId] = useState<number>(0);
     const [sincLimites, setSincLimites] = useState(true);
-    const [sincPerfil, setSincPerfil] = useState(false);
+    const [sincPerfil, setSincPerfil] = useState(true);
     const [transferindo, setTransferindo] = useState(false);
 
     const form = useForm({
@@ -78,6 +78,7 @@ export default function Planos({ planos }: Props) {
         ordem: planos.length + 1,
         ativo: true,
         aplicar_aos_clientes: false,
+        aplicar_perfil_aos_clientes: true,
     });
 
     function abrirNovo() {
@@ -105,6 +106,7 @@ export default function Planos({ planos }: Props) {
             ordem: planos.length + 1,
             ativo: true,
             aplicar_aos_clientes: false,
+            aplicar_perfil_aos_clientes: true,
         });
         setModalPlano(true);
     }
@@ -134,6 +136,7 @@ export default function Planos({ planos }: Props) {
             ordem: p.ordem,
             ativo: p.ativo,
             aplicar_aos_clientes: false,
+            aplicar_perfil_aos_clientes: true,
         });
         setModalPlano(true);
     }
@@ -162,7 +165,7 @@ export default function Planos({ planos }: Props) {
         const outro = planos.find((x) => x.id !== p.id);
         setDestinoId(outro?.id ?? 0);
         setSincLimites(true);
-        setSincPerfil(false);
+        setSincPerfil(true);
     }
 
     function handleTransferir(e: FormEvent) {
@@ -879,7 +882,7 @@ export default function Planos({ planos }: Props) {
                                     {/* Rodapé fixo */}
                                     <div className="border-t border-slate-200 bg-slate-50/70 px-6 py-4">
                                         {editando && editando.total_clientes > 0 && (
-                                            <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5">
+                                            <div className="mb-3 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5">
                                                 <label className="flex items-center gap-2 text-xs font-medium text-amber-900">
                                                     <input
                                                         type="checkbox"
@@ -892,6 +895,22 @@ export default function Planos({ planos }: Props) {
                                                     Aplicar novo valor, limites e recursos aos {editando.total_clientes}{' '}
                                                     cliente(s) atuais deste plano
                                                 </label>
+                                                {form.data.aplicar_aos_clientes && (
+                                                    <label className="ml-6 flex items-center gap-2 text-[11px] text-amber-800">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={form.data.aplicar_perfil_aos_clientes}
+                                                            onChange={(e) =>
+                                                                form.setData(
+                                                                    'aplicar_perfil_aos_clientes',
+                                                                    e.target.checked,
+                                                                )
+                                                            }
+                                                            className="rounded border-amber-300"
+                                                        />
+                                                        Também atualizar o perfil de acesso ({PERFIL_LABELS[form.data.perfil_padrao]?.label ?? form.data.perfil_padrao}) desses clientes
+                                                    </label>
+                                                )}
                                             </div>
                                         )}
 

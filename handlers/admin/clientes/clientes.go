@@ -294,6 +294,8 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	_, _ = db.Exec(r, "UPDATE users SET ativo = ? WHERE cliente_id = ? AND role = ?", cliente.Ativo, cliente.ID, models.RoleCliente)
+
 	if oldEmail != cliente.Email {
 		if user, uErr := model.Query[models.User]().
 			WhereEq("cliente_id", cliente.ID).

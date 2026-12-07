@@ -11,7 +11,7 @@ import (
 //	-X app/support/buildinfo.Commit=<git-sha>
 //	-X app/support/buildinfo.BuiltAt=<utc-iso8601>
 var (
-	Version = "2.1.0"
+	Version = "2.1.1"
 	Commit  = "dev"
 	BuiltAt = ""
 )
@@ -26,7 +26,7 @@ type Info struct {
 func Current() Info {
 	v := strings.TrimSpace(Version)
 	if v == "" {
-		v = "2.1.0"
+		v = "2.1.1"
 	}
 	c := strings.TrimSpace(Commit)
 	if c == "" {

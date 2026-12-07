@@ -200,6 +200,13 @@ func ConverterLeadEmCliente(
 	relHabilitados := false
 	relLimiteMes := int64(0)
 	relPeriodicidade := models.PeriodicidadeDiario
+	equipeWhitelabel := false
+	agendaHab := false
+	agendaMulti := false
+	cadastrosHab := false
+	gedHab := false
+	faturamentoCliHab := false
+	calcHab := false
 	if planoCfg != nil {
 		slug = planoCfg.Slug
 		valorMensal = planoCfg.ValorMensalCentavos
@@ -213,6 +220,13 @@ func ConverterLeadEmCliente(
 		if planoCfg.PerfilPadrao != "" {
 			perfilFinal = planoCfg.PerfilPadrao
 		}
+		equipeWhitelabel = planoCfg.IncluiEquipeWhitelabel
+		agendaHab = planoCfg.IncluiAgenda
+		agendaMulti = planoCfg.AgendaMultiplosColaboradores
+		cadastrosHab = planoCfg.IncluiCadastrosJuridicos
+		gedHab = planoCfg.IncluiGED
+		faturamentoCliHab = planoCfg.IncluiFaturamentoCliente
+		calcHab = planoCfg.IncluiCalculadora
 	}
 
 	switch strings.ToLower(strings.TrimSpace(perfilRaw)) {
@@ -252,6 +266,13 @@ func ConverterLeadEmCliente(
 			RelatorioPeriodicidade:        relPeriodicidade,
 			RelatorioHorario:              "08:00",
 			RelatorioProcessosMonitorados: "[]",
+			EquipeWhitelabelHabilitado:    equipeWhitelabel,
+			AgendaHabilitada:              agendaHab,
+			AgendaMultiplosColaboradores:  agendaMulti,
+			CadastrosJuridicosHabilitado:  cadastrosHab,
+			GedHabilitado:                 gedHab,
+			FaturamentoClienteHabilitado:  faturamentoCliHab,
+			CalculadoraHabilitada:         calcHab,
 			Ativo:                         true,
 			Observacoes:                   strPtrOrNil(strings.Join(obsParts, " | ")),
 		}

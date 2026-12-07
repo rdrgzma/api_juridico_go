@@ -156,7 +156,7 @@ func (s *Service) VerificarLimiteTaxa(identidade *Identidade) bool {
 		rpm = s.limitePadraoRPM
 	}
 
-	key := fmt.Sprintf("cli:%d:%s", identidade.ClienteID, identidade.NomeCliente)
+	key := fmt.Sprintf("cli:%d:%d", identidade.ClienteID, rpm)
 	val, _ := s.limitersCliente.LoadOrStore(key, rate.NewLimiter(rate.Every(time.Minute/time.Duration(rpm)), int(rpm)))
 	limiter := val.(*rate.Limiter)
 

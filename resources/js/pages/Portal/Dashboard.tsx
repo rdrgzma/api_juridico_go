@@ -37,10 +37,17 @@ interface Props {
 }
 
 export default function Dashboard({ cliente, stats, consumo14Dias }: Props) {
-    const page = usePage<{ portalCliente?: { permite_calculadora?: boolean } | null }>();
-    const perfil = cliente.perfil || 'api';
-    const permiteWeb = perfil === 'web' || perfil === 'ambos';
-    const permiteAPI = perfil === 'api' || perfil === 'ambos';
+    const page = usePage<{
+        portalCliente?: {
+            perfil?: 'api' | 'web' | 'ambos';
+            permite_web?: boolean;
+            permite_api?: boolean;
+            permite_calculadora?: boolean;
+        } | null;
+    }>();
+    const perfil = page.props.portalCliente?.perfil || cliente.perfil || 'api';
+    const permiteWeb = page.props.portalCliente?.permite_web ?? (perfil === 'web' || perfil === 'ambos');
+    const permiteAPI = page.props.portalCliente?.permite_api ?? (perfil === 'api' || perfil === 'ambos');
     const permiteCalculadora = page.props.portalCliente?.permite_calculadora ?? permiteWeb;
     const perfilLabel =
         perfil === 'web' ? 'Cliente Web' : perfil === 'ambos' ? 'Web + API' : 'Somente API';

@@ -64,6 +64,7 @@ type StorePlano struct {
 	Ordem                        int64  `json:"ordem"`
 	Ativo                        bool   `json:"ativo"`
 	AplicarAosClientes           bool   `json:"aplicar_aos_clientes"`
+	AplicarPerfilAosClientes     bool   `json:"aplicar_perfil_aos_clientes"`
 }
 
 func (f *StorePlano) Rules() validation.Rules {
@@ -237,23 +238,43 @@ func Update(r *web.Request) *web.Response {
 	var sincronizados int64
 	if form.AplicarAosClientes {
 		now := date.Now(r).UTC()
-		res, err := db.Exec(r, `
-			UPDATE clientes
-			SET valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
-			    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
-			    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
-			    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?, calculadora_habilitada = ?,
-			    updated_at = ?
-			WHERE plano = ?
-		`, plano.ValorMensalCentavos, plano.LimiteMensal, plano.LimitePorMinuto,
-			plano.IncluiRelatorios, plano.LimiteRelatoriosMes, plano.PeriodicidadeRelatorioPadrao,
-			plano.IncluiEquipeWhitelabel, plano.IncluiAgenda, plano.AgendaMultiplosColaboradores,
-			plano.IncluiCadastrosJuridicos, plano.IncluiGED, plano.IncluiFaturamentoCliente, plano.IncluiCalculadora,
-			now, plano.Slug)
-		if err != nil {
-			return web.Fail(err)
+		if form.AplicarPerfilAosClientes {
+			res, err := db.Exec(r, `
+				UPDATE clientes
+				SET valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
+				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
+				    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
+				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?, calculadora_habilitada = ?,
+				    perfil = ?, updated_at = ?
+				WHERE plano = ?
+			`, plano.ValorMensalCentavos, plano.LimiteMensal, plano.LimitePorMinuto,
+				plano.IncluiRelatorios, plano.LimiteRelatoriosMes, plano.PeriodicidadeRelatorioPadrao,
+				plano.IncluiEquipeWhitelabel, plano.IncluiAgenda, plano.AgendaMultiplosColaboradores,
+				plano.IncluiCadastrosJuridicos, plano.IncluiGED, plano.IncluiFaturamentoCliente, plano.IncluiCalculadora,
+				plano.PerfilPadrao, now, plano.Slug)
+			if err != nil {
+				return web.Fail(err)
+			}
+			sincronizados, _ = res.RowsAffected()
+		} else {
+			res, err := db.Exec(r, `
+				UPDATE clientes
+				SET valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
+				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
+				    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
+				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?, calculadora_habilitada = ?,
+				    updated_at = ?
+				WHERE plano = ?
+			`, plano.ValorMensalCentavos, plano.LimiteMensal, plano.LimitePorMinuto,
+				plano.IncluiRelatorios, plano.LimiteRelatoriosMes, plano.PeriodicidadeRelatorioPadrao,
+				plano.IncluiEquipeWhitelabel, plano.IncluiAgenda, plano.AgendaMultiplosColaboradores,
+				plano.IncluiCadastrosJuridicos, plano.IncluiGED, plano.IncluiFaturamentoCliente, plano.IncluiCalculadora,
+				now, plano.Slug)
+			if err != nil {
+				return web.Fail(err)
+			}
+			sincronizados, _ = res.RowsAffected()
 		}
-		sincronizados, _ = res.RowsAffected()
 	}
 
 	actions.RegistrarEvento(

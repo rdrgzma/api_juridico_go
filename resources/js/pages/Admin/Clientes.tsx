@@ -93,7 +93,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
     const [transferCliente, setTransferCliente] = useState<ClienteRow | null>(null);
     const [transferSlug, setTransferSlug] = useState('');
     const [sincLimites, setSincLimites] = useState(true);
-    const [sincPerfil, setSincPerfil] = useState(false);
+    const [sincPerfil, setSincPerfil] = useState(true);
     const [transferindo, setTransferindo] = useState(false);
     const [tableSearch, setTableSearch] = useState('');
     const [planoFilter, setPlanoFilter] = useState('');
@@ -216,27 +216,35 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         setModalAberto(true);
     }
 
-    function handleSelectPlano(slug: string) {
+    function aplicarPadroesDoPlano(slug: string) {
         const encontrado = planos.find((p) => p.slug === slug);
-        if (!editandoId && encontrado) {
-            form.setData({
-                ...form.data,
-                plano: encontrado.slug,
-                perfil: encontrado.perfil_padrao || form.data.perfil,
-                valor_mensal_centavos: encontrado.valor_mensal_centavos,
-                limite_mensal: encontrado.limite_mensal,
-                limite_por_minuto: encontrado.limite_por_minuto,
-                relatorios_habilitados: Boolean(encontrado.inclui_relatorios),
-                limite_relatorios_mes: encontrado.limite_relatorios_mes ?? 0,
-                relatorio_periodicidade: (encontrado.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
-                equipe_whitelabel_habilitado: Boolean(encontrado.inclui_equipe_whitelabel),
-                agenda_habilitada: Boolean(encontrado.inclui_agenda),
-                agenda_multiplos_colaboradores: Boolean(encontrado.agenda_multiplos_colaboradores),
-                cadastros_juridicos_habilitado: Boolean(encontrado.inclui_cadastros_juridicos),
-                ged_habilitado: Boolean(encontrado.inclui_ged),
-                faturamento_cliente_habilitado: Boolean(encontrado.inclui_faturamento_cliente),
-                calculadora_habilitada: Boolean(encontrado.inclui_calculadora),
-            });
+        if (!encontrado) {
+            form.setData('plano', slug);
+            return;
+        }
+        form.setData((prev) => ({
+            ...prev,
+            plano: encontrado.slug,
+            perfil: encontrado.perfil_padrao || prev.perfil,
+            valor_mensal_centavos: encontrado.valor_mensal_centavos,
+            limite_mensal: encontrado.limite_mensal,
+            limite_por_minuto: encontrado.limite_por_minuto,
+            relatorios_habilitados: Boolean(encontrado.inclui_relatorios),
+            limite_relatorios_mes: encontrado.limite_relatorios_mes ?? 0,
+            relatorio_periodicidade: (encontrado.periodicidade_relatorio_padrao || 'diario') as PeriodicidadeRel,
+            equipe_whitelabel_habilitado: Boolean(encontrado.inclui_equipe_whitelabel),
+            agenda_habilitada: Boolean(encontrado.inclui_agenda),
+            agenda_multiplos_colaboradores: Boolean(encontrado.agenda_multiplos_colaboradores),
+            cadastros_juridicos_habilitado: Boolean(encontrado.inclui_cadastros_juridicos),
+            ged_habilitado: Boolean(encontrado.inclui_ged),
+            faturamento_cliente_habilitado: Boolean(encontrado.inclui_faturamento_cliente),
+            calculadora_habilitada: Boolean(encontrado.inclui_calculadora),
+        }));
+    }
+
+    function handleSelectPlano(slug: string) {
+        if (!editandoId || slug !== form.data.plano) {
+            aplicarPadroesDoPlano(slug);
             return;
         }
         form.setData('plano', slug);
@@ -266,7 +274,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         const outro = planos.find((p) => p.slug !== c.plano) ?? planos[0];
         setTransferSlug(outro?.slug ?? c.plano);
         setSincLimites(true);
-        setSincPerfil(false);
+        setSincPerfil(true);
     }
 
     function handleTransferir(e: FormEvent) {
@@ -631,6 +639,13 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                 </option>
                                             ))}
                                         </select>
+                                        <button
+                                            type="button"
+                                            onClick={() => aplicarPadroesDoPlano(form.data.plano)}
+                                            className="mt-1.5 text-[11px] font-semibold text-indigo-600 hover:underline"
+                                        >
+                                            ↺ Puxar perfil, limites e recursos deste plano
+                                        </button>
                                     </div>
                                     <div>
                                         <label className="block text-xs font-medium text-slate-700">
