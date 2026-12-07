@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import BrandLogo from '../../components/BrandLogo';
 
 interface Props {
     token: string;
@@ -23,6 +24,9 @@ export default function ResetPassword({ token, email }: Props) {
             <Head title="Nova Senha — Robô Jurídico" />
             <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4">
                 <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8 text-white shadow-xl">
+                    <div className="mb-6 border-b border-slate-800 pb-4">
+                        <BrandLogo theme="dark" subtitle="Redefinição de senha" showBeta />
+                    </div>
                     <h1 className="text-xl font-bold">Definir Nova Senha</h1>
                     <p className="mt-1 text-xs text-slate-400">Crie uma nova senha com pelo menos 6 caracteres.</p>
 

@@ -1,5 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
+import BrandLogo from '../components/BrandLogo';
 
 interface SharedProps {
     auth?: {
@@ -160,19 +161,16 @@ export default function AdminLayout({ title, subtitle, children }: AdminLayoutPr
                 <div className={`border-b border-white/10 py-4 ${isCollapsed ? 'px-3' : 'px-4'}`}>
                     <Link
                         href="/admin"
-                        title="Painel Admin — Robô Jurídico"
+                        title="Painel Admin"
                         onClick={() => setMobileOpen(false)}
-                        className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}
+                        className="block"
                     >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500 text-xs font-bold text-white shadow-xs">
-                            RJ
-                        </div>
-                        {!isCollapsed && (
-                            <div className="min-w-0 leading-tight">
-                                <span className="block truncate text-sm font-semibold">Painel Admin</span>
-                                <span className="block truncate text-[11px] text-slate-400">Robô Jurídico</span>
-                            </div>
-                        )}
+                        <BrandLogo
+                            theme="dark"
+                            subtitle="Painel Admin"
+                            compact={isCollapsed}
+                            showBeta
+                        />
                     </Link>
                 </div>
 

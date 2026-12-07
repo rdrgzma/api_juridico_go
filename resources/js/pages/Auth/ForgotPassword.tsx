@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import BrandLogo from '../../components/BrandLogo';
 
 export default function ForgotPassword() {
     const form = useForm({ email: '' });
@@ -14,6 +15,9 @@ export default function ForgotPassword() {
             <Head title="Recuperar Senha — Robô Jurídico" />
             <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4">
                 <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-8 text-white shadow-xl">
+                    <div className="mb-6 border-b border-slate-800 pb-4">
+                        <BrandLogo theme="dark" subtitle="Recuperação de acesso" showBeta />
+                    </div>
                     <h1 className="text-xl font-bold">Recuperar Senha</h1>
                     <p className="mt-1 text-xs text-slate-400">
                         Informe o e-mail da sua conta para receber o link de redefinição.

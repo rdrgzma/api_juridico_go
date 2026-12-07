@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import BrandLogo from '../components/BrandLogo';
 
 interface SharedUser {
     id: number;
@@ -346,23 +347,16 @@ export default function PortalLayout({ title, subtitle, children }: PortalLayout
                 <div className={`border-b border-slate-100 py-4 ${isCollapsed ? 'px-3' : 'px-4'}`}>
                     <Link
                         href={permiteWeb && !permiteAPI ? '/portal/web' : '/portal'}
-                        className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}
+                        className="block"
                         onClick={() => setMobileOpen(false)}
-                        title="Robô Jurídico — Portal do Cliente"
+                        title="Portal do Cliente"
                     >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold text-white shadow-xs">
-                            RJ
-                        </div>
-                        {!isCollapsed && (
-                            <div className="min-w-0">
-                                <span className="block truncate text-sm font-semibold text-slate-900">
-                                    Robô Jurídico
-                                </span>
-                                <span className="block truncate text-[11px] text-slate-500">
-                                    Portal do Cliente
-                                </span>
-                            </div>
-                        )}
+                        <BrandLogo
+                            theme="light"
+                            subtitle="Portal do Cliente"
+                            compact={isCollapsed}
+                            showBeta
+                        />
                     </Link>
                     {!isCollapsed && (
                         <div className="mt-3 flex items-center justify-between gap-2">

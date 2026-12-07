@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { BrandMark } from '../../components/BrandLogo';
 import TabbedModal from '../../components/TabbedModal';
 import PortalLayout from '../../layouts/PortalLayout';
 import { csrfHeaders, formatBRL, formatDateBR } from '../../lib/csrf';
@@ -1070,13 +1071,16 @@ export default function Calculadora({
                     <header className="border-b border-slate-200 bg-white">
                         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
                             <div className="flex items-center gap-3">
-                                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white">
-                                    RJ
-                                </div>
+                                <BrandMark className="h-10 w-10" />
                                 <div>
-                                    <h1 className="text-base font-semibold tracking-tight text-slate-900">
-                                        Robô Jurídico · Liquidação Judicial
-                                    </h1>
+                                    <div className="flex items-center gap-2">
+                                        <h1 className="text-base font-semibold tracking-tight text-slate-900">
+                                            Liquidação Judicial
+                                        </h1>
+                                        <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-indigo-700 uppercase">
+                                            Beta
+                                        </span>
+                                    </div>
                                     <p className="text-xs text-slate-500">
                                         Motor Go de alta precisão · Lei 14.905/2024 · Paridade DrCalc / PJe-Calc
                                     </p>
