@@ -559,6 +559,7 @@ export default function ProcessoDetalhe({
                             documentosGed={documentosGed}
                             acompanhamento={acompanhamento ?? null}
                             permiteAgenda={permiteAgenda}
+                            permiteGED={permiteGED}
                             onComentar={(m) => {
                                 if (typeof m.id === 'number') {
                                     comForm.setData('movimentacao_id', m.id);

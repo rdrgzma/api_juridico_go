@@ -122,6 +122,78 @@ func SaveMultipartFile(file multipart.File, header *multipart.FileHeader, scopeD
 	}, nil
 }
 
+func SaveBytes(data []byte, origName, contentType, scopeDir string) (SavedFileInfo, error) {
+	if int64(len(data)) == 0 {
+		return SavedFileInfo{}, fmt.Errorf("arquivo baixado está vazio")
+	}
+	if int64(len(data)) > MaxUploadBytes {
+		return SavedFileInfo{}, fmt.Errorf("arquivo excede o limite de 20 MB")
+	}
+
+	origName = filepath.Base(strings.TrimSpace(origName))
+	if origName == "" || origName == "." || origName == "/" {
+		origName = "documento"
+	}
+	ext := strings.ToLower(filepath.Ext(origName))
+	ctLower := strings.ToLower(strings.TrimSpace(contentType))
+	if ext == "" {
+		switch {
+		case strings.Contains(ctLower, "pdf") || strings.HasPrefix(string(data), "%PDF-"):
+			ext = ".pdf"
+			origName += ".pdf"
+		case strings.Contains(ctLower, "png"):
+			ext = ".png"
+			origName += ".png"
+		case strings.Contains(ctLower, "jpeg") || strings.Contains(ctLower, "jpg"):
+			ext = ".jpg"
+			origName += ".jpg"
+		case strings.Contains(ctLower, "text/plain"):
+			ext = ".txt"
+			origName += ".txt"
+		default:
+			ext = ".pdf"
+			origName += ".pdf"
+		}
+	}
+	if !extensoesPermitidas[ext] {
+		return SavedFileInfo{}, fmt.Errorf("extensão '%s' não permitida por política de segurança", ext)
+	}
+
+	docUUID := uuid.NewString()
+	relPath := filepath.Join("storage", "ged", scopeDir, docUUID+".bin")
+	if err := os.MkdirAll(filepath.Dir(relPath), 0o750); err != nil {
+		return SavedFileInfo{}, err
+	}
+	if err := os.WriteFile(relPath, data, 0o640); err != nil {
+		return SavedFileInfo{}, err
+	}
+
+	sum := sha256.Sum256(data)
+	mimeType := strings.TrimSpace(strings.Split(contentType, ";")[0])
+	if mimeType == "" || mimeType == "application/octet-stream" {
+		if strings.HasPrefix(string(data), "%PDF-") {
+			mimeType = "application/pdf"
+		} else if byExt := mime.TypeByExtension(ext); byExt != "" {
+			mimeType = byExt
+		} else {
+			mimeType = "application/octet-stream"
+		}
+	}
+	if strings.Contains(strings.ToLower(mimeType), "html") || strings.Contains(strings.ToLower(mimeType), "svg") || strings.Contains(strings.ToLower(mimeType), "javascript") {
+		mimeType = "application/octet-stream"
+	}
+
+	return SavedFileInfo{
+		UUID:           docUUID,
+		NomeOriginal:   origName,
+		CaminhoStorage: filepath.ToSlash(relPath),
+		MimeType:       mimeType,
+		Extensao:       ext,
+		TamanhoBytes:   int64(len(data)),
+		Sha256:         hex.EncodeToString(sum[:]),
+	}, nil
+}
+
 func DeleteStoredFile(relPath string) {
 	clean := filepath.Clean(relPath)
 	if strings.HasPrefix(clean, filepath.Join("storage", "ged")) {

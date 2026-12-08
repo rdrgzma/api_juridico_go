@@ -202,12 +202,14 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
     const [erroTribunal, setErroTribunal] = useState<{ tribunal?: string; link?: string } | null>(null);
     const page = usePage<{
         auth?: { user?: { role?: string } | null };
-        portalCliente?: { permite_agenda?: boolean; permite_mni?: boolean } | null;
+        portalCliente?: { permite_agenda?: boolean; permite_mni?: boolean; permite_ged?: boolean } | null;
     }>();
     const permiteMNI =
         page.props.portalCliente?.permite_mni ?? page.props.auth?.user?.role === 'admin';
     const permiteAgenda =
         page.props.portalCliente?.permite_agenda ?? page.props.auth?.user?.role === 'admin';
+    const permiteGED =
+        page.props.portalCliente?.permite_ged ?? page.props.auth?.user?.role === 'admin';
 
     const [agendaModal, setAgendaModal] = useState<{
         titulo: string;
@@ -686,6 +688,7 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
                             documentosGed={procResp?.documentos_ged ?? []}
                             acompanhamento={procResp?.acompanhamento ?? null}
                             permiteAgenda={permiteAgenda}
+                            permiteGED={permiteGED}
                             onAgendar={openAgendaFromMov}
                             headerExtra={
                                 procResp?.carteira_sincronizada ? (

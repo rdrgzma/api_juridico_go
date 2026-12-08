@@ -2,8 +2,14 @@ package ged
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"io"
+	"mime"
+	"net"
 	"net/http"
+	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -15,9 +21,17 @@ import (
 
 	"app/actions"
 	"app/handlers/portal/portalctx"
+	"app/juridico/cnj"
+	"app/juridico/orquestrador"
 	"app/models"
 	gedstorage "app/support/ged"
 )
+
+var allowLoopbackImportForTests bool
+
+func SetAllowLoopbackImportForTests(allow bool) {
+	allowLoopbackImportForTests = allow
+}
 
 type portalGedRow struct {
 	ID                 int64     `json:"id" db:"id"`
@@ -340,4 +354,247 @@ func redirectBackOrGed(r *web.Request) *web.Response {
 		return web.Redirect(ref)
 	}
 	return web.RedirectRoute("portal.ged.index")
+}
+
+func ImportarURL(r *web.Request) *web.Response {
+	user, cli, fail := resolvePortalGedAccess(r)
+	if fail != nil {
+		return fail
+	}
+
+	var input struct {
+		URL                string `json:"url"`
+		Titulo             string `json:"titulo"`
+		Categoria          string `json:"categoria"`
+		Visibilidade       string `json:"visibilidade"`
+		NumeroCNJ          string `json:"numero_cnj"`
+		ProcessoJuridicoID *int64 `json:"processo_juridico_id"`
+		Descricao          string `json:"descricao"`
+	}
+	if err := r.BindInto(&input); err != nil {
+		return web.JSON(map[string]any{
+			"ok":   false,
+			"erro": map[string]string{"mensagem": "Dados inválidos para importação no GED."},
+		}).WithStatus(http.StatusUnprocessableEntity)
+	}
+
+	rawURL := strings.TrimSpace(input.URL)
+	parsedURL, errURL := validarURLImportacaoGED(rawURL)
+	if errURL != nil {
+		return web.JSON(map[string]any{
+			"ok":   false,
+			"erro": map[string]string{"mensagem": errURL.Error()},
+		}).WithStatus(http.StatusUnprocessableEntity)
+	}
+
+	ctxReq, cancel := context.WithTimeout(r, 20*time.Second)
+	defer cancel()
+
+	httpCli := &http.Client{Timeout: 20 * time.Second}
+	req, err := http.NewRequestWithContext(ctxReq, http.MethodGet, parsedURL.String(), nil)
+	if err != nil {
+		return web.JSON(map[string]any{
+			"ok":   false,
+			"erro": map[string]string{"mensagem": "Não foi possível preparar o download do documento."},
+		}).WithStatus(http.StatusUnprocessableEntity)
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; RoboJuridico/2.2)")
+	req.Header.Set("Accept", "application/pdf,application/octet-stream,*/*;q=0.8")
+
+	resp, err := httpCli.Do(req)
+	if err != nil {
+		return web.JSON(map[string]any{
+			"ok":   false,
+			"erro": map[string]string{"mensagem": "Falha de comunicação ao baixar o documento da fonte externa."},
+		}).WithStatus(http.StatusBadGateway)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return web.JSON(map[string]any{
+			"ok":   false,
+			"erro": map[string]string{"mensagem": fmt.Sprintf("O tribunal/fonte não liberou o download direto desta peça (HTTP %d). Abra no portal do tribunal, baixe o arquivo e envie manualmente pelo GED.", resp.StatusCode)},
+		}).WithStatus(http.StatusUnprocessableEntity)
+	}
+
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, gedstorage.MaxUploadBytes+1))
+	if err != nil {
+		return web.JSON(map[string]any{
+			"ok":   false,
+			"erro": map[string]string{"mensagem": "Erro ao ler o conteúdo do documento externo."},
+		}).WithStatus(http.StatusBadGateway)
+	}
+	if int64(len(bodyBytes)) > gedstorage.MaxUploadBytes {
+		return web.JSON(map[string]any{
+			"ok":   false,
+			"erro": map[string]string{"mensagem": "O documento externo excede o limite de 20 MB do GED."},
+		}).WithStatus(http.StatusUnprocessableEntity)
+	}
+
+	ct := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type")))
+	prefix := strings.ToLower(strings.TrimSpace(string(bodyBytes[:min(256, len(bodyBytes))])))
+	if strings.Contains(ct, "text/html") || strings.HasPrefix(prefix, "<!doctype html") || strings.HasPrefix(prefix, "<html") {
+		return web.JSON(map[string]any{
+			"ok":   false,
+			"erro": map[string]string{"mensagem": "O link aponta para uma página HTML do tribunal (ex.: login ou visualizador web) e não para um arquivo direto. Abra no tribunal, baixe o PDF e envie manualmente no GED."},
+		}).WithStatus(http.StatusUnprocessableEntity)
+	}
+
+	origName := ""
+	if cd := resp.Header.Get("Content-Disposition"); cd != "" {
+		if _, params, pErr := mime.ParseMediaType(cd); pErr == nil && params["filename"] != "" {
+			origName = params["filename"]
+		}
+	}
+	if origName == "" {
+		base := path.Base(parsedURL.Path)
+		if base != "" && base != "/" && base != "." && !strings.EqualFold(base, "certidao") {
+			origName = base
+		}
+	}
+	if origName == "" {
+		origName = strings.TrimSpace(input.Titulo)
+	}
+
+	saved, err := gedstorage.SaveBytes(bodyBytes, origName, ct, fmt.Sprintf("portal_%d", cli.ID))
+	if err != nil {
+		return web.JSON(map[string]any{
+			"ok":   false,
+			"erro": map[string]string{"mensagem": err.Error()},
+		}).WithStatus(http.StatusUnprocessableEntity)
+	}
+
+	visibilidade := strings.ToLower(strings.TrimSpace(input.Visibilidade))
+	if visibilidade != "privado" {
+		visibilidade = "escritorio"
+	}
+	titulo := strings.TrimSpace(input.Titulo)
+	if titulo == "" {
+		titulo = saved.NomeOriginal
+	}
+	categoria := strings.ToLower(strings.TrimSpace(input.Categoria))
+	if categoria == "" {
+		categoria = "outros"
+	}
+
+	var procID *int64
+	var cliAdvID *int64
+	if input.ProcessoJuridicoID != nil && *input.ProcessoJuridicoID > 0 {
+		if proc, okErr := model.Query[models.ProcessoJuridico]().WhereEq("id", *input.ProcessoJuridicoID).WhereEq("cliente_id", cli.ID).First(r); okErr == nil {
+			idVal := proc.ID
+			procID = &idVal
+			cliAdvID = proc.ClienteAdvogadoID
+		}
+	}
+	if procID == nil && strings.TrimSpace(input.NumeroCNJ) != "" {
+		if parsedCNJ := cnj.Parse(input.NumeroCNJ); parsedCNJ.Valido {
+			proc, fErr := model.Query[models.ProcessoJuridico]().
+				WhereEq("cliente_id", cli.ID).
+				WhereEq("numero_cnj", parsedCNJ.Formatado).
+				First(r)
+			if fErr != nil && db.IsNotFound(fErr) {
+				novoProc := models.ProcessoJuridico{
+					ClienteID: cli.ID,
+					NumeroCNJ: parsedCNJ.Formatado,
+					Tribunal:  parsedCNJ.Tribunal,
+					Fase:      "conhecimento",
+				}
+				if cErr := model.Create(r, &novoProc); cErr == nil {
+					proc = novoProc
+					fErr = nil
+					if snapL2, _, _, okL2 := orquestrador.NovaSQLitePersistencia().ObterSnapshot(r, parsedCNJ.Digitos); okL2 && snapL2 != nil {
+						_ = actions.SincronizarMovimentacoesEmProcExistente(r, &proc, snapL2)
+					}
+				}
+			}
+			if fErr == nil && proc.ID > 0 {
+				idVal := proc.ID
+				procID = &idVal
+				cliAdvID = proc.ClienteAdvogadoID
+			}
+		}
+	}
+
+	cliIDCopy := cli.ID
+	doc := models.GedDocumento{
+		UUID:               saved.UUID,
+		EscopoTenant:       "portal",
+		ClienteID:          &cliIDCopy,
+		OwnerUserID:        user.ID,
+		ClienteAdvogadoID:  cliAdvID,
+		ProcessoJuridicoID: procID,
+		Visibilidade:       visibilidade,
+		Titulo:             titulo,
+		Categoria:          categoria,
+		Descricao:          strings.TrimSpace(input.Descricao),
+		NomeOriginal:       saved.NomeOriginal,
+		CaminhoStorage:     saved.CaminhoStorage,
+		MimeType:           saved.MimeType,
+		Extensao:           saved.Extensao,
+		TamanhoBytes:       saved.TamanhoBytes,
+		Sha256:             saved.Sha256,
+	}
+	if err := model.Create(r, &doc); err != nil {
+		gedstorage.DeleteStoredFile(saved.CaminhoStorage)
+		return web.Fail(err)
+	}
+
+	actions.RegistrarEvento(
+		r,
+		user,
+		"ged_import_url",
+		fmt.Sprintf("ged:%s", doc.UUID[:min(8, len(doc.UUID))]),
+		fmt.Sprintf("Documento '%s' anexado ao GED a partir da consulta (visibilidade=%s)", doc.Titulo, doc.Visibilidade),
+		r.IP(),
+	)
+
+	row := portalGedRow{
+		ID:                 doc.ID,
+		UUID:               doc.UUID,
+		OwnerUserID:        doc.OwnerUserID,
+		OwnerNome:          user.Name,
+		ClienteAdvogadoID:  doc.ClienteAdvogadoID,
+		ProcessoJuridicoID: doc.ProcessoJuridicoID,
+		Visibilidade:       doc.Visibilidade,
+		Titulo:             doc.Titulo,
+		Categoria:          doc.Categoria,
+		Tags:               doc.Tags,
+		Descricao:          doc.Descricao,
+		NomeOriginal:       doc.NomeOriginal,
+		MimeType:           doc.MimeType,
+		Extensao:           doc.Extensao,
+		TamanhoBytes:       doc.TamanhoBytes,
+		Sha256:             doc.Sha256,
+		CreatedAt:          doc.CreatedAt,
+	}
+	return web.JSON(map[string]any{
+		"ok":          true,
+		"processo_id": procID,
+		"documento":   row,
+	})
+}
+
+func validarURLImportacaoGED(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, fmt.Errorf("informe uma URL http/https válida do documento")
+	}
+	host := u.Hostname()
+	if !allowLoopbackImportForTests {
+		if strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".local") {
+			return nil, fmt.Errorf("host não permitido para importação no GED")
+		}
+		if ip := net.ParseIP(host); ip != nil {
+			if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
+				return nil, fmt.Errorf("endereço IP interno não permitido para importação no GED")
+			}
+		} else if ips, errLookup := net.LookupIP(host); errLookup == nil {
+			for _, ip := range ips {
+				if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
+					return nil, fmt.Errorf("endereço IP interno não permitido para importação no GED")
+				}
+			}
+		}
+	}
+	return u, nil
 }

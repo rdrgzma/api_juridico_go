@@ -140,6 +140,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	portal.Delete("/processos/comentarios/{comentario}", portalcadastros.DestroyComentario).Name("portal.processos.comentarios.destroy")
 	portal.Get("/ged", portalged.Index).Name("portal.ged.index")
 	portal.Post("/ged", portalged.Store).Limits(web.Limits{Uploads: 25 << 20}).Name("portal.ged.store")
+	portal.Post("/ged/importar-url", portalged.ImportarURL).Timeout(25 * time.Second).Name("portal.ged.importar_url")
 	portal.Get("/ged/{uuid}/download", portalged.Download).Name("portal.ged.download")
 	portal.Put("/ged/{uuid}", portalged.UpdateMeta).Name("portal.ged.update")
 	portal.Delete("/ged/{uuid}", portalged.Destroy).Name("portal.ged.destroy")

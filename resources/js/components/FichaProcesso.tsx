@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { csrfHeaders } from '../lib/csrf';
+import TabbedModal from './TabbedModal';
 import {
     deveExibirComplemento,
     identificarExplicacaoAto,
@@ -109,6 +110,7 @@ interface Props {
     documentosGed?: FichaDocumentoGed[];
     acompanhamento?: FichaAcompanhamento | null;
     permiteAgenda?: boolean;
+    permiteGED?: boolean;
     onAgendar?: (mov: FichaMovimentacao) => void;
     onComentar?: (mov: FichaMovimentacao) => void;
     headerExtra?: ReactNode;
@@ -229,6 +231,7 @@ export default function FichaProcesso({
     documentosGed = [],
     acompanhamento: acompanhamentoInicial = null,
     permiteAgenda = false,
+    permiteGED = false,
     onAgendar,
     onComentar,
     headerExtra,
@@ -240,10 +243,63 @@ export default function FichaProcesso({
     const [acomp, setAcomp] = useState<FichaAcompanhamento | null>(acompanhamentoInicial);
     const [acompLoading, setAcompLoading] = useState(false);
     const [acompErro, setAcompErro] = useState<string | null>(null);
+    const [gedLocais, setGedLocais] = useState<FichaDocumentoGed[]>(documentosGed);
+    const [gedSalvosPorUrl, setGedSalvosPorUrl] = useState<Record<string, { uuid: string; processoId?: number | null }>>({});
+    const [gedImportModal, setGedImportModal] = useState<{
+        url: string;
+        titulo: string;
+        categoria: string;
+        visibilidade: 'escritorio' | 'privado';
+        descricao: string;
+    } | null>(null);
+    const [gedImportLoading, setGedImportLoading] = useState(false);
+    const [gedImportErro, setGedImportErro] = useState<string | null>(null);
 
     useEffect(() => {
         setAcomp(acompanhamentoInicial);
     }, [acompanhamentoInicial]);
+
+    useEffect(() => {
+        setGedLocais(documentosGed);
+    }, [documentosGed]);
+
+    async function handleConfirmarImportarGED(e: FormEvent) {
+        e.preventDefault();
+        if (!gedImportModal) return;
+        setGedImportErro(null);
+        setGedImportLoading(true);
+        try {
+            const res = await fetch('/portal/ged/importar-url', {
+                method: 'POST',
+                headers: csrfHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    ...gedImportModal,
+                    numero_cnj: processo.numero,
+                    processo_juridico_id: acomp?.processo_id ?? undefined,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.ok) {
+                setGedImportErro(data?.erro?.mensagem || 'Não foi possível enviar este documento para o GED.');
+                return;
+            }
+            if (data?.documento) {
+                setGedLocais((prev) => [data.documento, ...prev]);
+                setGedSalvosPorUrl((prev) => ({
+                    ...prev,
+                    [gedImportModal.url]: {
+                        uuid: data.documento.uuid,
+                        processoId: data.processo_id ?? data.documento.processo_juridico_id ?? null,
+                    },
+                }));
+            }
+            setGedImportModal(null);
+        } catch {
+            setGedImportErro('Erro de comunicação ao enviar o documento para o GED.');
+        } finally {
+            setGedImportLoading(false);
+        }
+    }
 
     async function handleToggleAcompanhamento() {
         setAcompErro(null);
@@ -448,7 +504,7 @@ export default function FichaProcesso({
             urlAbrir: string;
         }[] = [];
 
-        for (const ged of documentosGed) {
+        for (const ged of gedLocais) {
             const url = `/portal/ged/${ged.uuid}/download?inline=1`;
             if (vistos.has(url)) continue;
             vistos.add(url);
@@ -477,7 +533,7 @@ export default function FichaProcesso({
         }
 
         return lista;
-    }, [decisoesProcesso, documentosGed, itensTimeline]);
+    }, [decisoesProcesso, gedLocais, itensTimeline]);
 
     function toggleExplicacao(chaveItem: string) {
         setExplicacoesAbertas((prev) => ({ ...prev, [chaveItem]: !prev[chaveItem] }));
@@ -841,14 +897,43 @@ export default function FichaProcesso({
                                         </div>
                                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                                             {d.linkDocumento ? (
-                                                <a
-                                                    href={d.linkDocumento}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
-                                                >
-                                                    Abrir documento ↗
-                                                </a>
+                                                <>
+                                                    <a
+                                                        href={d.linkDocumento}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                                    >
+                                                        Abrir documento ↗
+                                                    </a>
+                                                    {permiteGED &&
+                                                        d.linkDocumento.startsWith('http') &&
+                                                        (gedSalvosPorUrl[d.linkDocumento] ? (
+                                                            <a
+                                                                href="/portal/ged"
+                                                                className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                                                            >
+                                                                Salvo no GED ✓
+                                                            </a>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setGedImportErro(null);
+                                                                    setGedImportModal({
+                                                                        url: d.linkDocumento!,
+                                                                        titulo: `${d.descricao} (${d.data})`.slice(0, 120),
+                                                                        categoria: 'decisao',
+                                                                        visibilidade: 'escritorio',
+                                                                        descricao: `Decisão importada de ${d.fonte.toUpperCase()} (${processo.numero})`,
+                                                                    });
+                                                                }}
+                                                                className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                                                            >
+                                                                Enviar para o GED
+                                                            </button>
+                                                        ))}
+                                                </>
                                             ) : (
                                                 <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-500">
                                                     Inteiro teor indisponível
@@ -913,14 +998,44 @@ export default function FichaProcesso({
                                             {doc.subtitulo} · <span className="uppercase">{doc.fonte}</span>
                                         </p>
                                     </div>
-                                    <a
-                                        href={doc.urlAbrir}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
-                                    >
-                                        Abrir documento ↗
-                                    </a>
+                                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                        <a
+                                            href={doc.urlAbrir}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                        >
+                                            Abrir documento ↗
+                                        </a>
+                                        {permiteGED &&
+                                            doc.fonte !== 'GED' &&
+                                            doc.urlAbrir.startsWith('http') &&
+                                            (gedSalvosPorUrl[doc.urlAbrir] ? (
+                                                <a
+                                                    href="/portal/ged"
+                                                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                                                >
+                                                    Salvo no GED ✓
+                                                </a>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setGedImportErro(null);
+                                                        setGedImportModal({
+                                                            url: doc.urlAbrir,
+                                                            titulo: doc.titulo.slice(0, 120),
+                                                            categoria: 'intimacao',
+                                                            visibilidade: 'escritorio',
+                                                            descricao: `Peça importada da consulta (${processo.numero})`,
+                                                        });
+                                                    }}
+                                                    className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                                                >
+                                                    Enviar para o GED
+                                                </button>
+                                            ))}
+                                    </div>
                                 </div>
                             ))
                         )}
@@ -1148,6 +1263,87 @@ export default function FichaProcesso({
                     )}
                 </div>
             </div>
+
+            <TabbedModal
+                open={Boolean(gedImportModal)}
+                onClose={() => setGedImportModal(null)}
+                title="Enviar Documento para o GED e Carteira"
+                subtitle="Salva uma cópia verificada (SHA-256) no GED do escritório e vincula ao processo na carteira."
+                maxWidthClass="max-w-lg"
+                submitLabel={gedImportLoading ? 'Baixando e salvando...' : 'Salvar no GED'}
+                processing={gedImportLoading}
+                onSubmit={handleConfirmarImportarGED}
+            >
+                {gedImportModal && (
+                    <div className="space-y-3 text-xs">
+                        {gedImportErro && (
+                            <div
+                                role="alert"
+                                className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900"
+                            >
+                                {gedImportErro}
+                            </div>
+                        )}
+                        <div>
+                            <label className="block font-medium text-slate-700">Título no GED *</label>
+                            <input
+                                type="text"
+                                required
+                                value={gedImportModal.titulo}
+                                onChange={(e) =>
+                                    setGedImportModal({ ...gedImportModal, titulo: e.target.value })
+                                }
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                            />
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="block font-medium text-slate-700">Categoria</label>
+                                <select
+                                    value={gedImportModal.categoria}
+                                    onChange={(e) =>
+                                        setGedImportModal({ ...gedImportModal, categoria: e.target.value })
+                                    }
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2"
+                                >
+                                    <option value="decisao">Decisão / Sentença</option>
+                                    <option value="intimacao">Intimação / Certidão DJEN</option>
+                                    <option value="peticao">Petição</option>
+                                    <option value="procuracao">Procuração</option>
+                                    <option value="outros">Outros</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block font-medium text-slate-700">Visibilidade</label>
+                                <select
+                                    value={gedImportModal.visibilidade}
+                                    onChange={(e) =>
+                                        setGedImportModal({
+                                            ...gedImportModal,
+                                            visibilidade: e.target.value as 'escritorio' | 'privado',
+                                        })
+                                    }
+                                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2"
+                                >
+                                    <option value="escritorio">Escritório (equipe)</option>
+                                    <option value="privado">Privado (somente eu)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label className="block font-medium text-slate-700">Observações</label>
+                            <textarea
+                                rows={2}
+                                value={gedImportModal.descricao}
+                                onChange={(e) =>
+                                    setGedImportModal({ ...gedImportModal, descricao: e.target.value })
+                                }
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                            />
+                        </div>
+                    </div>
+                )}
+            </TabbedModal>
         </div>
     );
 }
