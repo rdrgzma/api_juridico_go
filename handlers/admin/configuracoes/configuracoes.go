@@ -130,6 +130,11 @@ func UpdateSMTP(r *web.Request) *web.Response {
 	cfg.SmtpPort = port
 	cfg.SmtpUsuario = strings.TrimSpace(input.SmtpUsuario)
 	cfg.SmtpCriptografia = actions.NormalizarCriptografiaSMTP(input.SmtpCriptografia)
+	if port == 587 && cfg.SmtpCriptografia == "tls" {
+		cfg.SmtpCriptografia = "starttls"
+	} else if port == 465 && cfg.SmtpCriptografia == "starttls" {
+		cfg.SmtpCriptografia = "tls"
+	}
 	cfg.SmtpRemetenteEmail = strings.TrimSpace(input.SmtpRemetenteEmail)
 	cfg.SmtpRemetenteNome = strings.TrimSpace(input.SmtpRemetenteNome)
 	if cfg.SmtpRemetenteNome == "" {
@@ -184,7 +189,17 @@ func TestarSMTP(r *web.Request) *web.Response {
 		return web.RedirectRoute("admin.configuracoes.show")
 	}
 
-	err := actions.EnviarEmailSistema(r, mail.Message{
+	smtpCfg, err := actions.ResolverSMTPSistema(r)
+	if err != nil {
+		r.Session().Flash("erro", "Falha ao ler configuração SMTP do sistema: "+err.Error())
+		return web.RedirectRoute("admin.configuracoes.show")
+	}
+	if smtpCfg == nil {
+		r.Session().Flash("erro", "O SMTP Global do Sistema está desativado ou sem servidor configurado. Marque 'SMTP Global Ativo', salve as configurações e tente testar novamente.")
+		return web.RedirectRoute("admin.configuracoes.show")
+	}
+
+	err = actions.EnviarViaSMTP(r, *smtpCfg, mail.Message{
 		To:      []mail.Address{{Email: dest}},
 		Subject: "[Teste SMTP] Robô Jurídico — E-mail do Sistema",
 		Text:    "Este é um e-mail de validação das configurações SMTP globais do sistema.",

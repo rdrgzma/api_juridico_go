@@ -316,6 +316,14 @@ export default function Configuracoes({ config, temSmtpSenha = false, timezones,
                         </label>
                     </div>
 
+                    {!config?.smtp_ativo && (
+                        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                            <strong>SMTP Global desativado:</strong> marque a opção{' '}
+                            <strong>SMTP Global Ativo</strong> acima e clique em{' '}
+                            <strong>Salvar Configurações SMTP</strong> antes de testar o envio real.
+                        </div>
+                    )}
+
                     <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-4">
                         <div className="md:col-span-2">
                             <label className="block text-xs font-medium text-slate-700">Servidor SMTP (Host)</label>
@@ -340,7 +348,18 @@ export default function Configuracoes({ config, temSmtpSenha = false, timezones,
                             <label className="block text-xs font-medium text-slate-700">Criptografia</label>
                             <select
                                 value={smtpForm.data.smtp_criptografia}
-                                onChange={(e) => smtpForm.setData('smtp_criptografia', e.target.value)}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    const portaAtual = Number(smtpForm.data.smtp_port);
+                                    let novaPorta = portaAtual;
+                                    if (val === 'tls' && portaAtual === 587) novaPorta = 465;
+                                    else if (val === 'starttls' && portaAtual === 465) novaPorta = 587;
+                                    smtpForm.setData((prev) => ({
+                                        ...prev,
+                                        smtp_criptografia: val,
+                                        smtp_port: novaPorta,
+                                    }));
+                                }}
                                 className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
                             >
                                 <option value="starttls">STARTTLS (587)</option>

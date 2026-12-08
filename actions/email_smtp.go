@@ -174,6 +174,11 @@ func EnviarViaSMTP(ctx context.Context, cfg ConfiguracaoSMTP, msg mail.Message) 
 	rawPayload := montarMensagemMIME(cfg.RemetenteNome, fromEmail, toHeader, msg)
 	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
 	cripto := NormalizarCriptografiaSMTP(cfg.Criptografia)
+	if port == 587 && cripto == "tls" {
+		cripto = "starttls"
+	} else if port == 465 && cripto == "starttls" {
+		cripto = "tls"
+	}
 
 	dialer := &net.Dialer{Timeout: 12 * time.Second}
 	var conn net.Conn

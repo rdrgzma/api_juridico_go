@@ -323,7 +323,14 @@ func EnviarEmailTesteAlerta(ctx context.Context, cli models.Cliente, destinoEmai
 		},
 	}
 	assunto, corpoHTML, corpoTexto := renderEmailAlertaConsolidado(cli, procExemplo, loteExemplo)
-	return EnviarEmailClienteOuSistema(ctx, cli, mail.Message{
+	smtpCfg, err := ResolverSMTPCliente(ctx, cli)
+	if err != nil {
+		return err
+	}
+	if smtpCfg == nil {
+		return fmt.Errorf("nenhum servidor SMTP ativo (configure um SMTP próprio ou ative o SMTP Global do Sistema no Admin)")
+	}
+	return EnviarViaSMTP(ctx, *smtpCfg, mail.Message{
 		To:      []mail.Address{{Email: destino, Name: cli.Nome}},
 		Subject: "[Teste] " + assunto,
 		HTML:    corpoHTML,
