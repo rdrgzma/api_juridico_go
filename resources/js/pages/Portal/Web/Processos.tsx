@@ -108,6 +108,77 @@ interface StatusTribunalItem {
     falhas_429_recentes: number;
 }
 
+interface RastreabilidadeFonte {
+    fonte: string;
+    nome: string;
+    estado: 'com_dados' | 'sem_registros' | 'indisponivel' | 'tempo_esgotado' | 'nao_consultada';
+    origem: 'tempo_real' | 'cache_memoria' | 'cache_sqlite' | 'nao_aplicavel';
+    coletado_em?: string;
+    detalhes?: string;
+}
+
+interface RastreabilidadeConsulta {
+    coletado_em?: string;
+    resumo_obtencao: string;
+    atualizacao_agendada: boolean;
+    fontes: RastreabilidadeFonte[];
+}
+
+function formatarDataHoraBR(iso?: string): string {
+    if (!iso) return 'Data da coleta indisponível';
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime()) || dt.getUTCFullYear() < 2000) {
+        return 'Data da coleta indisponível';
+    }
+    return new Intl.DateTimeFormat('pt-BR', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+    }).format(dt);
+}
+
+function labelEstadoFonte(f: RastreabilidadeFonte): string {
+    switch (f.estado) {
+        case 'com_dados':
+            return 'Consultada com dados';
+        case 'sem_registros':
+            return f.fonte === 'djen' ? 'Nenhuma publicação encontrada' : 'Consultada sem registros';
+        case 'indisponivel':
+            return f.fonte === 'djen' ? 'DJEN indisponível' : 'Indisponível';
+        case 'tempo_esgotado':
+            return 'Tempo esgotado';
+        default:
+            return 'Não consultada';
+    }
+}
+
+function labelOrigemFonte(origem: RastreabilidadeFonte['origem']): string {
+    switch (origem) {
+        case 'tempo_real':
+            return 'Em tempo real';
+        case 'cache_memoria':
+            return 'Cache em memória';
+        case 'cache_sqlite':
+            return 'Snapshot SQLite';
+        default:
+            return '';
+    }
+}
+
+function classeEstadoFonte(estado: RastreabilidadeFonte['estado']): string {
+    switch (estado) {
+        case 'com_dados':
+            return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+        case 'sem_registros':
+            return 'border-slate-200 bg-slate-50 text-slate-700';
+        case 'indisponivel':
+            return 'border-rose-200 bg-rose-50 text-rose-800';
+        case 'tempo_esgotado':
+            return 'border-amber-200 bg-amber-50 text-amber-900';
+        default:
+            return 'border-slate-200 bg-slate-50 text-slate-400';
+    }
+}
+
 interface Props {
     cota: Cota;
     statusTribunais?: StatusTribunalItem[];
@@ -197,6 +268,7 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
         consultado_em: string;
         tempo_ms: number;
         avisos?: string[];
+        rastreabilidade?: RastreabilidadeConsulta;
         carteira_sincronizada?: { processo_id: number; novas_movimentacoes: number };
         processo: ProcessoDetalhado;
     } | null>(null);
@@ -583,6 +655,20 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
                 {/* Resultado Processo Detalhado */}
                 {proc && (
                     <div className="mt-6 space-y-5">
+                        {(procResp?.avisos?.length ?? 0) > 0 && (
+                            <div
+                                role="status"
+                                className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-xs text-amber-950"
+                            >
+                                <p className="font-semibold">Avisos desta consulta</p>
+                                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                    {procResp?.avisos?.map((aviso, i) => (
+                                        <li key={i}>{aviso}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
                         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
                             <div className="flex flex-wrap items-start justify-between gap-4">
                                 <div>
@@ -598,6 +684,11 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
                                                 {f}
                                             </span>
                                         ))}
+                                        {procResp?.rastreabilidade?.atualizacao_agendada && (
+                                            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-800">
+                                                Atualização agendada
+                                            </span>
+                                        )}
                                         {procResp?.carteira_sincronizada && (
                                             <Link
                                                 href={`/portal/processos/${procResp.carteira_sincronizada.processo_id}`}
@@ -634,6 +725,67 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
                                         </a>
                                     )}
                                 </div>
+                            </div>
+
+                            {/* Rastreabilidade do cabeçalho: Último andamento, Coleta e Fontes */}
+                            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                    <div>
+                                        <p className="text-[11px] font-medium text-slate-500">Último movimento</p>
+                                        <p className="mt-0.5 font-semibold text-slate-900">
+                                            {proc.data_ultima_movimentacao_formatada ||
+                                                proc.movimentacoes?.[0]?.data_formatada ||
+                                                'Não informado'}
+                                        </p>
+                                        {proc.movimentacoes?.[0]?.descricao && (
+                                            <p className="mt-0.5 truncate text-[11px] text-slate-600">
+                                                {proc.movimentacoes[0].descricao}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <p className="text-[11px] font-medium text-slate-500">
+                                            Última coleta bem-sucedida
+                                        </p>
+                                        <p className="mt-0.5 font-semibold text-slate-900">
+                                            {formatarDataHoraBR(procResp?.rastreabilidade?.coletado_em)}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[11px] font-medium text-slate-500">
+                                            Horário desta consulta
+                                        </p>
+                                        <p className="mt-0.5 font-semibold text-slate-900">
+                                            {formatarDataHoraBR(procResp?.consultado_em)}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {procResp?.rastreabilidade && (
+                                    <div className="mt-3 border-t border-slate-200/80 pt-3">
+                                        <p className="text-[11px] font-medium text-slate-700">
+                                            Origem: {procResp.rastreabilidade.resumo_obtencao}
+                                        </p>
+                                        <div className="mt-2 flex flex-wrap gap-2">
+                                            {procResp.rastreabilidade.fontes.map((f) => {
+                                                const origemTxt = labelOrigemFonte(f.origem);
+                                                return (
+                                                    <span
+                                                        key={f.fonte}
+                                                        title={f.detalhes || undefined}
+                                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium ${classeEstadoFonte(f.estado)}`}
+                                                    >
+                                                        <strong className="font-semibold">{f.nome}:</strong>
+                                                        <span>{labelEstadoFonte(f)}</span>
+                                                        {origemTxt && (
+                                                            <span className="opacity-75">· {origemTxt}</span>
+                                                        )}
+                                                    </span>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 text-xs sm:grid-cols-4">

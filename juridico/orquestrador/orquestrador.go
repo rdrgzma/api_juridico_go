@@ -121,31 +121,83 @@ func (o *Orquestrador) PreAquecerProcessosLote(ctx context.Context, numeros []st
 // EnriquecerComDJENECache mescla publicações do DJEN (dentro do orçamento rápido) a um processo
 // obtido via MNI 2.2.2 e persiste o resultado consolidado nos caches L1 e L2 SQLite.
 func (o *Orquestrador) EnriquecerComDJENECache(ctx context.Context, proc *domain.Processo, comPublicacoes bool) []string {
+	avisos, _ := o.EnriquecerComDJENECacheRastreado(ctx, proc, comPublicacoes)
+	return avisos
+}
+
+func (o *Orquestrador) EnriquecerComDJENECacheRastreado(ctx context.Context, proc *domain.Processo, comPublicacoes bool) ([]string, *domain.RastreabilidadeConsulta) {
 	if o == nil || proc == nil {
-		return nil
+		return nil, nil
 	}
+	coletaMNI := time.Now().UTC()
 	var avisos []string
+	fonteDJEN := domain.RastreabilidadeFonte{
+		Fonte:  "djen",
+		Nome:   "DJEN (Comunica)",
+		Estado: domain.EstadoFonteNaoConsultada,
+		Origem: domain.OrigemNaoAplicavel,
+	}
+
 	if comPublicacoes && o.comunicaClient != nil && proc.NumeroDigitos != "" {
 		ctxDJEN, cancel := context.WithTimeout(ctx, orcamentoDJENMS)
-		pubs, err := o.buscarDJENComCache(ctxDJEN, proc.NumeroDigitos)
+		pubs, hitL1, djenColeta, err := o.buscarDJENComCacheInfo(ctxDJEN, proc.NumeroDigitos)
 		cancel()
+		origemDJEN := domain.OrigemTempoReal
+		if hitL1 {
+			origemDJEN = domain.OrigemCacheMemoria
+		}
 		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+				fonteDJEN.Estado = domain.EstadoFonteTempoEsgotado
+			} else {
+				fonteDJEN.Estado = domain.EstadoFonteIndisponivel
+				fonteDJEN.Detalhes = err.Error()
+			}
 			avisos = append(avisos, "Processo obtido em tempo real via MNI do tribunal; o DJEN não respondeu dentro do limite rápido.")
 		} else if len(pubs) > 0 {
 			o.juntarPublicacoes(proc, pubs)
+			fonteDJEN.Estado = domain.EstadoFonteComDados
+			fonteDJEN.Origem = origemDJEN
+			fonteDJEN.ColetadoEm = formatarTimestampISO(djenColeta)
+		} else {
+			fonteDJEN.Estado = domain.EstadoFonteSemRegistros
+			fonteDJEN.Origem = origemDJEN
+			fonteDJEN.ColetadoEm = formatarTimestampISO(djenColeta)
 		}
 	}
 
 	if proc.NumeroDigitos != "" {
 		procCopy := *proc
 		o.cache.Definir("datajud:"+proc.NumeroDigitos, &procCopy, ValidadeDataJud)
+		o.cache.Definir("datajud_coleta:"+proc.NumeroDigitos, coletaMNI, ValidadeDataJud)
 		o.cache.Definir("datajud_backoff:"+proc.NumeroDigitos, false, 1*time.Millisecond)
 		if o.persistencia != nil {
 			o.persistencia.SalvarSnapshot(ctx, &procCopy, true)
 			o.persistencia.RemoverRetry(ctx, proc.NumeroDigitos)
 		}
 	}
-	return avisos
+
+	rastro := &domain.RastreabilidadeConsulta{
+		ColetadoEm: coletaMNI.Format(time.RFC3339),
+		Fontes: []domain.RastreabilidadeFonte{
+			{
+				Fonte:      "mni",
+				Nome:       "MNI 2.2.2",
+				Estado:     domain.EstadoFonteComDados,
+				Origem:     domain.OrigemTempoReal,
+				ColetadoEm: coletaMNI.Format(time.RFC3339),
+			},
+			{
+				Fonte:  "datajud",
+				Nome:   "DataJud (CNJ)",
+				Estado: domain.EstadoFonteNaoConsultada,
+				Origem: domain.OrigemNaoAplicavel,
+			},
+			fonteDJEN,
+		},
+	}
+	rastro.ResumoObtencao = montarResumoObtencao(rastro.Fontes)
+	return avisos, rastro
 }
 
 // InvalidarCacheProcesso limpa todos os níveis de cache para o número CNJ informado (usado em sincronização manual).
@@ -160,8 +212,10 @@ func (o *Orquestrador) InvalidarCacheProcesso(numero string) {
 	d := parsed.Digitos
 	for _, k := range []string{
 		"datajud:" + d,
+		"datajud_coleta:" + d,
 		"datajud_backoff:" + d,
 		"diario:" + d,
+		"diario_coleta:" + d,
 		"djen_backoff:" + d,
 		"consulta:completo:true:" + d,
 		"consulta:completo:false:" + d,
@@ -173,15 +227,21 @@ func (o *Orquestrador) InvalidarCacheProcesso(numero string) {
 }
 
 type consultaCacheSnapshot struct {
-	proc   *domain.Processo
-	avisos []string
+	proc            *domain.Processo
+	avisos          []string
+	rastreabilidade *domain.RastreabilidadeConsulta
 }
 
 func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero string, comPublicacoes bool, modo string) (*domain.Processo, []string, error) {
+	proc, avisos, _, err := o.ConsultarProcessoDetalhadoRastreado(ctx, numero, comPublicacoes, modo)
+	return proc, avisos, err
+}
+
+func (o *Orquestrador) ConsultarProcessoDetalhadoRastreado(ctx context.Context, numero string, comPublicacoes bool, modo string) (*domain.Processo, []string, *domain.RastreabilidadeConsulta, error) {
 	inicioConsulta := time.Now()
 	procCNJ := cnj.Parse(numero)
 	if !procCNJ.Valido {
-		return nil, nil, domain.ErrNumeroInvalido
+		return nil, nil, nil, domain.ErrNumeroInvalido
 	}
 
 	if modo != "rapido" {
@@ -193,7 +253,7 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		if snap, valid := cached.(consultaCacheSnapshot); valid && snap.proc != nil {
 			procClone := *snap.proc
 			avisosCopy := append([]string(nil), snap.avisos...)
-			return &procClone, avisosCopy, nil
+			return &procClone, avisosCopy, clonarRastreabilidadeParaMemoria(snap.rastreabilidade), nil
 		}
 	}
 
@@ -201,17 +261,30 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 
 	// Modo rápido: somente DJEN
 	if modo == "rapido" {
-		pubs, err := o.buscarDJENComCache(ctx, procCNJ.Digitos)
+		pubs, hitL1, djenColeta, err := o.buscarDJENComCacheInfo(ctx, procCNJ.Digitos)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if len(pubs) == 0 {
-			return nil, nil, nil
+			return nil, nil, nil, nil
 		}
 		proc := o.montarProcessoDasPublicacoes(procCNJ, pubs)
 		procClone := *proc
-		o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone}, ValidadeConsulta)
-		return proc, avisos, nil
+		origem := domain.OrigemTempoReal
+		if hitL1 {
+			origem = domain.OrigemCacheMemoria
+		}
+		coletaISO := formatarTimestampISO(djenColeta)
+		rastro := &domain.RastreabilidadeConsulta{
+			ColetadoEm: coletaISO,
+			Fontes: []domain.RastreabilidadeFonte{
+				{Fonte: "datajud", Nome: "DataJud (CNJ)", Estado: domain.EstadoFonteNaoConsultada, Origem: domain.OrigemNaoAplicavel},
+				{Fonte: "djen", Nome: "DJEN (Comunica)", Estado: domain.EstadoFonteComDados, Origem: origem, ColetadoEm: coletaISO},
+			},
+		}
+		rastro.ResumoObtencao = montarResumoObtencao(rastro.Fontes)
+		o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone, rastreabilidade: clonarRastreabilidade(rastro)}, ValidadeConsulta)
+		return proc, avisos, rastro, nil
 	}
 
 	// Se o DataJud ou DJEN já estiver em cache, evita esperas desnecessárias
@@ -229,15 +302,17 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 
 	// Dispara DataJud e DJEN em paralelo para eliminar bloqueio sequencial caso o DJEN esteja lento
 	type resDJ struct {
-		proc *domain.Processo
-		err  error
+		proc       *domain.Processo
+		hitL1      bool
+		coletadoEm time.Time
+		err        error
 	}
 	chDJ := make(chan resDJ, 1)
 	go func() {
 		// Contexto desacoplado permite concluir aquecimento de cache em background mesmo quando a fila do CNJ demora 20-35s
 		ctxBg, cancelBg := context.WithTimeout(context.WithoutCancel(ctx), 35*time.Second)
 		defer cancelBg()
-		p, err := o.buscarDataJudComCache(ctxBg, procCNJ.Formatado, procCNJ.Digitos)
+		p, hit, coleta, err := o.buscarDataJudComCacheInfo(ctxBg, procCNJ.Formatado, procCNJ.Digitos)
 		if err == nil && p != nil {
 			o.cache.Definir(backoffChave, false, 1*time.Millisecond)
 			if o.persistencia != nil {
@@ -245,12 +320,14 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 				o.persistencia.RemoverRetry(ctxBg, procCNJ.Digitos)
 			}
 		}
-		chDJ <- resDJ{proc: p, err: err}
+		chDJ <- resDJ{proc: p, hitL1: hit, coletadoEm: coleta, err: err}
 	}()
 
 	type resDJEN struct {
-		pubs []domain.Publicacao
-		err  error
+		pubs       []domain.Publicacao
+		hitL1      bool
+		coletadoEm time.Time
+		err        error
 	}
 	var chCom chan resDJEN
 	if comPublicacoes {
@@ -258,22 +335,25 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		go func() {
 			ctxBg, cancelBg := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
 			defer cancelBg()
-			pubs, err := o.buscarDJENComCache(ctxBg, procCNJ.Digitos)
+			pubs, hit, coleta, err := o.buscarDJENComCacheInfo(ctxBg, procCNJ.Digitos)
 			if err == nil {
 				o.cache.Definir(djenBackoffChave, false, 1*time.Millisecond)
 			}
-			chCom <- resDJEN{pubs: pubs, err: err}
+			chCom <- resDJEN{pubs: pubs, hitL1: hit, coletadoEm: coleta, err: err}
 		}()
 	}
 
 	var pubsDJEN []domain.Publicacao
 	var errDJEN error
+	var djenHitL1 bool
+	var djenColetadoEm time.Time
+	var djenTimedOut bool
 	djenConcluido := !comPublicacoes
 
 	if comPublicacoes {
 		if djenEmCache {
 			r := <-chCom
-			pubsDJEN, errDJEN = r.pubs, r.err
+			pubsDJEN, djenHitL1, djenColetadoEm, errDJEN = r.pubs, r.hitL1, r.coletadoEm, r.err
 			djenConcluido = true
 		} else if djenBackoffAtivo {
 			// DJEN falhou recentemente: não trava o usuário esperando novas tentativas agora
@@ -282,18 +362,21 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 			esperaCom := orcamentoDJENMS
 			select {
 			case r := <-chCom:
-				pubsDJEN, errDJEN = r.pubs, r.err
+				pubsDJEN, djenHitL1, djenColetadoEm, errDJEN = r.pubs, r.hitL1, r.coletadoEm, r.err
 				djenConcluido = true
 			case <-time.After(esperaCom):
+				djenTimedOut = true
 				o.cache.Definir(djenBackoffChave, true, ValidadeDJENFalha)
 				avisos = append(avisos, "O diário eletrônico (DJEN) demorou além do limite rápido e segue sincronizando em segundo plano.")
 			case <-ctx.Done():
-				return nil, nil, ctx.Err()
+				return nil, nil, nil, ctx.Err()
 			}
 		}
 	}
 
 	var procDataJud *domain.Processo
+	var djHitL1 bool
+	var djColetadoEm time.Time
 	var errDataJud error
 	djExcedeuOrcamento := false
 
@@ -301,6 +384,8 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 	select {
 	case r := <-chDJ:
 		procDataJud = r.proc
+		djHitL1 = r.hitL1
+		djColetadoEm = r.coletadoEm
 		errDataJud = r.err
 	default:
 		if !djEmCache && backoffAtivo && len(pubsDJEN) > 0 {
@@ -320,12 +405,14 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 			select {
 			case r := <-chDJ:
 				procDataJud = r.proc
+				djHitL1 = r.hitL1
+				djColetadoEm = r.coletadoEm
 				errDataJud = r.err
 			case <-time.After(restante):
 				djExcedeuOrcamento = true
 				o.cache.Definir(backoffChave, true, ValidadeDataJudFalha)
 			case <-ctx.Done():
-				return nil, nil, ctx.Err()
+				return nil, nil, nil, ctx.Err()
 			}
 		}
 	}
@@ -334,7 +421,9 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 	if !djenConcluido && chCom != nil {
 		select {
 		case r := <-chCom:
-			pubsDJEN, errDJEN = r.pubs, r.err
+			pubsDJEN, djenHitL1, djenColetadoEm, errDJEN = r.pubs, r.hitL1, r.coletadoEm, r.err
+			djenConcluido = true
+			djenTimedOut = false
 		default:
 		}
 	}
@@ -347,6 +436,9 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		avisos = append(avisos, "O diário eletrônico (DJEN) não respondeu, então as publicações ficaram de fora.")
 	}
 
+	fonteDJEN := montarRastroDJEN(comPublicacoes, djenConcluido, djenBackoffAtivo, djenTimedOut, errDJEN, pubsDJEN, djenHitL1, djenColetadoEm)
+	enfileiradoConfirmado := false
+
 	if procDataJud == nil {
 		if djExcedeuOrcamento || errDataJud != nil {
 			if o.persistencia != nil {
@@ -354,7 +446,7 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 				if errDataJud != nil {
 					motivo = errDataJud.Error()
 				}
-				o.persistencia.EnfileirarRetry(ctx, procCNJ.Digitos, procCNJ.Formatado, procCNJ.Tribunal, motivo)
+				enfileiradoConfirmado = o.persistencia.EnfileirarRetry(ctx, procCNJ.Digitos, procCNJ.Formatado, procCNJ.Tribunal, motivo)
 
 				// Stale-While-Revalidate (Cache L2 SQLite): entrega último snapshot válido salvo localmente
 				if snapL2, atualEm, temDJ, okL2 := o.persistencia.ObterSnapshot(ctx, procCNJ.Digitos); okL2 && snapL2 != nil && (temDJ || len(pubsDJEN) == 0) {
@@ -362,12 +454,36 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 					if len(pubsDJEN) > 0 {
 						o.juntarPublicacoes(&restaurado, pubsDJEN)
 					}
+					coletaL2ISO := formatarTimestampISO(atualEm)
+					textoColeta := "data da coleta indisponível"
+					if coletaL2ISO != "" {
+						textoColeta = "coletado em " + atualEm.UTC().Format("02/01/2006 15:04 UTC")
+					}
 					avisos = append(avisos, fmt.Sprintf(
-						"O DataJud/CNJ (%s) está instável ou com fila alta no momento; exibindo o último histórico salvo localmente (coletado em %s) enquanto a revalidação ocorre em segundo plano.",
+						"O DataJud/CNJ (%s) está instável ou com fila alta no momento; exibindo o último histórico salvo localmente (%s) enquanto a revalidação ocorre em segundo plano.",
 						procCNJ.Tribunal,
-						atualEm.UTC().Format("02/01/2006 15:04 UTC"),
+						textoColeta,
 					))
-					return &restaurado, avisos, nil
+
+					estadoDJ := domain.EstadoFonteIndisponivel
+					if djExcedeuOrcamento {
+						estadoDJ = domain.EstadoFonteTempoEsgotado
+					}
+					fonteDJ := domain.RastreabilidadeFonte{
+						Fonte:      "datajud",
+						Nome:       "DataJud (CNJ)",
+						Estado:     estadoDJ,
+						Origem:     domain.OrigemCacheSQLite,
+						ColetadoEm: coletaL2ISO,
+						Detalhes:   motivo,
+					}
+					rastro := &domain.RastreabilidadeConsulta{
+						ColetadoEm:          coletaL2ISO,
+						AtualizacaoAgendada: enfileiradoConfirmado,
+						Fontes:              []domain.RastreabilidadeFonte{fonteDJ, fonteDJEN},
+					}
+					rastro.ResumoObtencao = montarResumoObtencao(rastro.Fontes)
+					return &restaurado, avisos, rastro, nil
 				}
 			}
 		}
@@ -392,7 +508,7 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 
 	// Nenhuma fonte encontrou nada
 	if procDataJud == nil && len(pubsDJEN) == 0 {
-		return nil, avisos, nil
+		return nil, avisos, nil, nil
 	}
 
 	// Apenas o DJEN encontrou (ou respondeu dentro do SLA rápido)
@@ -401,11 +517,29 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		if o.persistencia != nil {
 			o.persistencia.SalvarSnapshot(ctx, proc, false)
 		}
+		estadoDJ := domain.EstadoFonteSemRegistros
+		if djExcedeuOrcamento {
+			estadoDJ = domain.EstadoFonteTempoEsgotado
+		} else if errDataJud != nil || (!djEmCache && backoffAtivo) {
+			estadoDJ = domain.EstadoFonteIndisponivel
+		}
+		fonteDJ := domain.RastreabilidadeFonte{
+			Fonte:  "datajud",
+			Nome:   "DataJud (CNJ)",
+			Estado: estadoDJ,
+			Origem: domain.OrigemNaoAplicavel,
+		}
+		rastro := &domain.RastreabilidadeConsulta{
+			ColetadoEm:          fonteDJEN.ColetadoEm,
+			AtualizacaoAgendada: enfileiradoConfirmado,
+			Fontes:              []domain.RastreabilidadeFonte{fonteDJ, fonteDJEN},
+		}
+		rastro.ResumoObtencao = montarResumoObtencao(rastro.Fontes)
 		if len(avisos) == 0 {
 			procClone := *proc
-			o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone}, ValidadeConsulta)
+			o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone, rastreabilidade: clonarRastreabilidade(rastro)}, ValidadeConsulta)
 		}
-		return proc, avisos, nil
+		return proc, avisos, rastro, nil
 	}
 
 	// DataJud encontrou: clona superficialmente antes de mesclar para não poluir ponteiro em cache
@@ -417,40 +551,247 @@ func (o *Orquestrador) ConsultarProcessoDetalhado(ctx context.Context, numero st
 		o.persistencia.SalvarSnapshot(ctx, &procFinal, true)
 		o.persistencia.RemoverRetry(ctx, procCNJ.Digitos)
 	}
+	origemDJ := domain.OrigemTempoReal
+	if djHitL1 {
+		origemDJ = domain.OrigemCacheMemoria
+	}
+	coletaDJISO := formatarTimestampISO(djColetadoEm)
+	fonteDJ := domain.RastreabilidadeFonte{
+		Fonte:      "datajud",
+		Nome:       "DataJud (CNJ)",
+		Estado:     domain.EstadoFonteComDados,
+		Origem:     origemDJ,
+		ColetadoEm: coletaDJISO,
+	}
+	rastro := &domain.RastreabilidadeConsulta{
+		ColetadoEm: coletaDJISO,
+		Fontes:     []domain.RastreabilidadeFonte{fonteDJ, fonteDJEN},
+	}
+	rastro.ResumoObtencao = montarResumoObtencao(rastro.Fontes)
 	if len(avisos) == 0 {
 		procClone := procFinal
-		o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone}, ValidadeConsulta)
+		o.cache.Definir(consultaKey, consultaCacheSnapshot{proc: &procClone, rastreabilidade: clonarRastreabilidade(rastro)}, ValidadeConsulta)
 	}
 
-	return &procFinal, avisos, nil
+	return &procFinal, avisos, rastro, nil
 }
 
 func (o *Orquestrador) buscarDataJudComCache(ctx context.Context, formatado, digitos string) (*domain.Processo, error) {
+	p, _, _, err := o.buscarDataJudComCacheInfo(ctx, formatado, digitos)
+	return p, err
+}
+
+func (o *Orquestrador) buscarDataJudComCacheInfo(ctx context.Context, formatado, digitos string) (*domain.Processo, bool, time.Time, error) {
 	chave := fmt.Sprintf("datajud:%s", digitos)
+	chaveColeta := fmt.Sprintf("datajud_coleta:%s", digitos)
+	if val, ok := o.cache.Obter(chave); ok {
+		var coleta time.Time
+		if cVal, okC := o.cache.Obter(chaveColeta); okC {
+			if t, okT := cVal.(time.Time); okT {
+				coleta = t
+			}
+		}
+		if val == nil {
+			return nil, true, coleta, nil
+		}
+		return val.(*domain.Processo), true, coleta, nil
+	}
+
+	buscouAoVivo := false
+	coletaAoVivo := time.Time{}
 	val, err := o.cache.ObterOuBuscar(chave, ValidadeDataJud, func() (any, error) {
-		return o.datajudClient.ConsultarProcesso(ctx, formatado)
+		p, err := o.datajudClient.ConsultarProcesso(ctx, formatado)
+		if err != nil {
+			return nil, err
+		}
+		buscouAoVivo = true
+		coletaAoVivo = time.Now().UTC()
+		o.cache.Definir(chaveColeta, coletaAoVivo, ValidadeDataJud)
+		return p, nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, time.Time{}, err
+	}
+	coleta := coletaAoVivo
+	if !buscouAoVivo {
+		if cVal, okC := o.cache.Obter(chaveColeta); okC {
+			if t, okT := cVal.(time.Time); okT {
+				coleta = t
+			}
+		}
 	}
 	if val == nil {
-		return nil, nil
+		return nil, !buscouAoVivo, coleta, nil
 	}
-	return val.(*domain.Processo), nil
+	return val.(*domain.Processo), !buscouAoVivo, coleta, nil
 }
 
 func (o *Orquestrador) buscarDJENComCache(ctx context.Context, digitos string) ([]domain.Publicacao, error) {
+	pubs, _, _, err := o.buscarDJENComCacheInfo(ctx, digitos)
+	return pubs, err
+}
+
+func (o *Orquestrador) buscarDJENComCacheInfo(ctx context.Context, digitos string) ([]domain.Publicacao, bool, time.Time, error) {
 	chave := fmt.Sprintf("diario:%s", digitos)
+	chaveColeta := fmt.Sprintf("diario_coleta:%s", digitos)
+	if val, ok := o.cache.Obter(chave); ok {
+		var coleta time.Time
+		if cVal, okC := o.cache.Obter(chaveColeta); okC {
+			if t, okT := cVal.(time.Time); okT {
+				coleta = t
+			}
+		}
+		if val == nil {
+			return nil, true, coleta, nil
+		}
+		return val.([]domain.Publicacao), true, coleta, nil
+	}
+
+	buscouAoVivo := false
+	coletaAoVivo := time.Time{}
 	val, err := o.cache.ObterOuBuscar(chave, ValidadeDiario, func() (any, error) {
-		return o.comunicaClient.PublicacoesDoProcesso(ctx, digitos, time.Time{}, time.Time{})
+		pubs, err := o.comunicaClient.PublicacoesDoProcesso(ctx, digitos, time.Time{}, time.Time{})
+		if err != nil {
+			return nil, err
+		}
+		buscouAoVivo = true
+		coletaAoVivo = time.Now().UTC()
+		o.cache.Definir(chaveColeta, coletaAoVivo, ValidadeDiario)
+		return pubs, nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, time.Time{}, err
+	}
+	coleta := coletaAoVivo
+	if !buscouAoVivo {
+		if cVal, okC := o.cache.Obter(chaveColeta); okC {
+			if t, okT := cVal.(time.Time); okT {
+				coleta = t
+			}
+		}
 	}
 	if val == nil {
-		return nil, nil
+		return nil, !buscouAoVivo, coleta, nil
 	}
-	return val.([]domain.Publicacao), nil
+	return val.([]domain.Publicacao), !buscouAoVivo, coleta, nil
+}
+
+func formatarTimestampISO(t time.Time) string {
+	if t.IsZero() || t.Year() < 2000 {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func montarRastroDJEN(comPublicacoes, concluido, backoffAtivo, timedOut bool, errDJEN error, pubs []domain.Publicacao, hitL1 bool, coleta time.Time) domain.RastreabilidadeFonte {
+	f := domain.RastreabilidadeFonte{
+		Fonte:  "djen",
+		Nome:   "DJEN (Comunica)",
+		Estado: domain.EstadoFonteNaoConsultada,
+		Origem: domain.OrigemNaoAplicavel,
+	}
+	if !comPublicacoes {
+		return f
+	}
+	if timedOut {
+		f.Estado = domain.EstadoFonteTempoEsgotado
+		return f
+	}
+	if errDJEN != nil || (!concluido && backoffAtivo) {
+		f.Estado = domain.EstadoFonteIndisponivel
+		if errDJEN != nil {
+			f.Detalhes = errDJEN.Error()
+		}
+		return f
+	}
+	if !concluido {
+		f.Estado = domain.EstadoFonteTempoEsgotado
+		return f
+	}
+	if hitL1 {
+		f.Origem = domain.OrigemCacheMemoria
+	} else {
+		f.Origem = domain.OrigemTempoReal
+	}
+	f.ColetadoEm = formatarTimestampISO(coleta)
+	if len(pubs) > 0 {
+		f.Estado = domain.EstadoFonteComDados
+	} else {
+		f.Estado = domain.EstadoFonteSemRegistros
+	}
+	return f
+}
+
+func clonarRastreabilidade(r *domain.RastreabilidadeConsulta) *domain.RastreabilidadeConsulta {
+	if r == nil {
+		return nil
+	}
+	cp := *r
+	cp.Fontes = append([]domain.RastreabilidadeFonte(nil), r.Fontes...)
+	return &cp
+}
+
+func clonarRastreabilidadeParaMemoria(r *domain.RastreabilidadeConsulta) *domain.RastreabilidadeConsulta {
+	if r == nil {
+		return nil
+	}
+	cp := clonarRastreabilidade(r)
+	for i := range cp.Fontes {
+		if cp.Fontes[i].Origem == domain.OrigemTempoReal {
+			cp.Fontes[i].Origem = domain.OrigemCacheMemoria
+		}
+	}
+	cp.ResumoObtencao = montarResumoObtencao(cp.Fontes)
+	return cp
+}
+
+func montarResumoObtencao(fontes []domain.RastreabilidadeFonte) string {
+	var partes []string
+	for _, f := range fontes {
+		switch f.Fonte {
+		case "mni":
+			if f.Estado == domain.EstadoFonteComDados {
+				partes = append(partes, "MNI 2.2.2 em tempo real")
+			} else if f.Estado == domain.EstadoFonteIndisponivel || f.Estado == domain.EstadoFonteTempoEsgotado {
+				partes = append(partes, "MNI 2.2.2 indisponível (contingência CNJ)")
+			}
+		case "datajud":
+			switch {
+			case f.Origem == domain.OrigemCacheSQLite:
+				partes = append(partes, "histórico DataJud recuperado do SQLite")
+			case f.Estado == domain.EstadoFonteComDados && f.Origem == domain.OrigemCacheMemoria:
+				partes = append(partes, "histórico DataJud do cache em memória")
+			case f.Estado == domain.EstadoFonteComDados && f.Origem == domain.OrigemTempoReal:
+				partes = append(partes, "dados do DataJud recebidos agora")
+			case f.Estado == domain.EstadoFonteTempoEsgotado:
+				partes = append(partes, "DataJud com tempo esgotado")
+			case f.Estado == domain.EstadoFonteIndisponivel:
+				partes = append(partes, "DataJud indisponível")
+			}
+		case "djen":
+			switch f.Estado {
+			case domain.EstadoFonteComDados:
+				if f.Origem == domain.OrigemCacheMemoria {
+					partes = append(partes, "publicações DJEN do cache em memória")
+				} else {
+					partes = append(partes, "publicações DJEN recebidas agora")
+				}
+			case domain.EstadoFonteSemRegistros:
+				partes = append(partes, "nenhuma publicação encontrada no DJEN")
+			case domain.EstadoFonteIndisponivel:
+				partes = append(partes, "DJEN indisponível")
+			case domain.EstadoFonteTempoEsgotado:
+				partes = append(partes, "DJEN com tempo esgotado")
+			case domain.EstadoFonteNaoConsultada:
+				partes = append(partes, "DJEN não consultado")
+			}
+		}
+	}
+	if len(partes) == 0 {
+		return "Consulta processada"
+	}
+	res := strings.Join(partes, "; ")
+	return strings.ToUpper(res[:1]) + res[1:]
 }
 
 func (o *Orquestrador) montarProcessoDasPublicacoes(procCNJ *cnj.ProcessoCNJ, pubs []domain.Publicacao) *domain.Processo {

@@ -145,7 +145,7 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 	return portalctx.ExecutarComCota(r, cliente, "web:processos.consultar", "/portal/web/processos/consultar", true, func() *web.Response {
 		inicio := time.Now()
 		linkTribunal := cnj.GerarLinkTribunal(parsed.Formatado, parsed.Tribunal, "", parsed.OrigemCodigo)
-		proc, avisos, err := actions.ConsultarProcessoPriorizandoMNI(r, cliente.ID, parsed.Formatado, comPublicacoes, modo)
+		proc, avisos, rastro, err := actions.ConsultarProcessoPriorizandoMNIRastreado(r, cliente.ID, parsed.Formatado, comPublicacoes, modo)
 		if err != nil {
 			if errors.Is(err, domain.ErrNumeroInvalido) {
 				return erroJSON(http.StatusUnprocessableEntity, "numero_invalido", "Número fora do padrão CNJ.")
@@ -170,6 +170,7 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 			"consultado_em":    date.Now(r).UTC().Format(time.RFC3339),
 			"tempo_ms":         time.Since(inicio).Milliseconds(),
 			"avisos":           avisos,
+			"rastreabilidade":  rastro,
 			"processo":         *proc,
 			"status_tribunais": services.From(r).Orquestrador.ListarStatusTribunais(),
 		}

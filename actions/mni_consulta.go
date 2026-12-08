@@ -74,41 +74,83 @@ func ConsultarProcessoPriorizandoMNI(
 	comPublicacoes bool,
 	modo string,
 ) (*domain.Processo, []string, error) {
+	proc, avisos, _, err := ConsultarProcessoPriorizandoMNIRastreado(ctx, clienteID, numero, comPublicacoes, modo)
+	return proc, avisos, err
+}
+
+func ConsultarProcessoPriorizandoMNIRastreado(
+	ctx context.Context,
+	clienteID int64,
+	numero string,
+	comPublicacoes bool,
+	modo string,
+) (*domain.Processo, []string, *domain.RastreabilidadeConsulta, error) {
 	svcs := services.From(ctx)
 	if svcs == nil || svcs.Orquestrador == nil {
-		return nil, nil, domain.ErrFonteIndisponivel
+		return nil, nil, nil, domain.ErrFonteIndisponivel
 	}
 
 	parsed := cnj.Parse(numero)
 	if !parsed.Valido {
-		return nil, nil, domain.ErrNumeroInvalido
+		return nil, nil, nil, domain.ErrNumeroInvalido
 	}
 
 	var avisosMNI []string
+	var rastroMNI *domain.RastreabilidadeFonte
 	if clienteID > 0 && modo != "rapido" && svcs.MNI != nil && clienteTemMNIHabilitado(ctx, clienteID) {
 		cred, errCred := buscarCredencialAtivaCliente(ctx, clienteID, parsed.Tribunal)
 		if errCred == nil && cred.ID > 0 {
 			exec, errDec := MontarCredencialExecucaoMNI(ctx, cred)
 			if errDec != nil {
 				avisosMNI = append(avisosMNI, fmt.Sprintf("Credencial MNI (%s) inválida (%s); utilizando consulta pública CNJ.", parsed.Tribunal, errDec.Error()))
+				rastroMNI = &domain.RastreabilidadeFonte{
+					Fonte:    "mni",
+					Nome:     "MNI 2.2.2",
+					Estado:   domain.EstadoFonteIndisponivel,
+					Origem:   domain.OrigemNaoAplicavel,
+					Detalhes: errDec.Error(),
+				}
 			} else {
 				procMNI, errCall := svcs.MNI.ConsultarProcesso(ctx, exec, parsed.Formatado)
 				if errCall == nil && procMNI != nil {
-					avisosDJEN := svcs.Orquestrador.EnriquecerComDJENECache(ctx, procMNI, comPublicacoes)
-					return procMNI, avisosDJEN, nil
+					avisosDJEN, rastro := svcs.Orquestrador.EnriquecerComDJENECacheRastreado(ctx, procMNI, comPublicacoes)
+					return procMNI, avisosDJEN, rastro, nil
 				}
 				if errCall != nil {
 					avisosMNI = append(avisosMNI, fmt.Sprintf("Consulta direta MNI (%s) falhou (%s); utilizando contingência DataJud/DJEN.", parsed.Tribunal, errCall.Error()))
+					estadoMNI := domain.EstadoFonteIndisponivel
+					if errors.Is(errCall, context.DeadlineExceeded) {
+						estadoMNI = domain.EstadoFonteTempoEsgotado
+					}
+					rastroMNI = &domain.RastreabilidadeFonte{
+						Fonte:    "mni",
+						Nome:     "MNI 2.2.2",
+						Estado:   estadoMNI,
+						Origem:   domain.OrigemNaoAplicavel,
+						Detalhes: errCall.Error(),
+					}
 				}
 			}
 		}
 	}
 
-	proc, avisos, err := svcs.Orquestrador.ConsultarProcessoDetalhado(ctx, parsed.Formatado, comPublicacoes, modo)
+	proc, avisos, rastro, err := svcs.Orquestrador.ConsultarProcessoDetalhadoRastreado(ctx, parsed.Formatado, comPublicacoes, modo)
 	if len(avisosMNI) > 0 {
 		avisos = append(avisosMNI, avisos...)
 	}
-	return proc, avisos, err
+	if rastro != nil {
+		mniEntry := domain.RastreabilidadeFonte{
+			Fonte:  "mni",
+			Nome:   "MNI 2.2.2",
+			Estado: domain.EstadoFonteNaoConsultada,
+			Origem: domain.OrigemNaoAplicavel,
+		}
+		if rastroMNI != nil {
+			mniEntry = *rastroMNI
+		}
+		rastro.Fontes = append([]domain.RastreabilidadeFonte{mniEntry}, rastro.Fontes...)
+	}
+	return proc, avisos, rastro, err
 }
 
 func clienteTemMNIHabilitado(ctx context.Context, clienteID int64) bool {

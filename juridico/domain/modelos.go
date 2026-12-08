@@ -126,12 +126,48 @@ type Processo struct {
 
 // Respostas da API REST
 
+type EstadoFonte string
+
+const (
+	EstadoFonteComDados      EstadoFonte = "com_dados"
+	EstadoFonteSemRegistros  EstadoFonte = "sem_registros"
+	EstadoFonteIndisponivel  EstadoFonte = "indisponivel"
+	EstadoFonteTempoEsgotado EstadoFonte = "tempo_esgotado"
+	EstadoFonteNaoConsultada EstadoFonte = "nao_consultada"
+)
+
+type OrigemObtencao string
+
+const (
+	OrigemTempoReal    OrigemObtencao = "tempo_real"
+	OrigemCacheMemoria OrigemObtencao = "cache_memoria"
+	OrigemCacheSQLite  OrigemObtencao = "cache_sqlite"
+	OrigemNaoAplicavel OrigemObtencao = "nao_aplicavel"
+)
+
+type RastreabilidadeFonte struct {
+	Fonte      string         `json:"fonte"`
+	Nome       string         `json:"nome"`
+	Estado     EstadoFonte    `json:"estado"`
+	Origem     OrigemObtencao `json:"origem"`
+	ColetadoEm string         `json:"coletado_em,omitempty"`
+	Detalhes   string         `json:"detalhes,omitempty"`
+}
+
+type RastreabilidadeConsulta struct {
+	ColetadoEm          string                 `json:"coletado_em,omitempty"`
+	ResumoObtencao      string                 `json:"resumo_obtencao"`
+	AtualizacaoAgendada bool                   `json:"atualizacao_agendada"`
+	Fontes              []RastreabilidadeFonte `json:"fontes"`
+}
+
 type RespostaProcesso struct {
-	OK           bool     `json:"ok"`
-	ConsultadoEm string   `json:"consultado_em"`
-	TempoMs      int64    `json:"tempo_ms"`
-	Avisos       []string `json:"avisos"`
-	Processo     Processo `json:"processo"`
+	OK              bool                     `json:"ok"`
+	ConsultadoEm    string                   `json:"consultado_em"`
+	TempoMs         int64                    `json:"tempo_ms"`
+	Avisos          []string                 `json:"avisos"`
+	Rastreabilidade *RastreabilidadeConsulta `json:"rastreabilidade,omitempty"`
+	Processo        Processo                 `json:"processo"`
 }
 
 type RespostaExiste struct {

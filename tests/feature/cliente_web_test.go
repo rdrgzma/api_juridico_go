@@ -276,7 +276,8 @@ func TestAreaWebRecursosECotaMensalUnificada(t *testing.T) {
 		AssertHeader("X-Cota-Limite", "1").
 		AssertHeader("X-Cota-Usada", "1").
 		AssertHeader("X-Cota-Restante", "0").
-		AssertJSONPath("processo.tribunal", "TRF1")
+		AssertJSONPath("processo.tribunal", "TRF1").
+		AssertJSONPath("rastreabilidade.atualizacao_agendada", false)
 
 	// 3. Segunda consulta cobrável estoura a cota -> 402
 	asWeb.PostJSON("/portal/web/processos/consultar", map[string]any{

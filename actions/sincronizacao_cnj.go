@@ -74,6 +74,7 @@ func ProcessarFilaSincronizacaoCNJ(ctx context.Context, limite int) (verificados
 	for _, item := range pendentes {
 		if proc, ok := encontrados[item.NumeroDigitos]; ok && proc != nil {
 			svcs.Cache.Definir("datajud:"+item.NumeroDigitos, proc, orquestrador.ValidadeDataJud)
+			svcs.Cache.Definir("datajud_coleta:"+item.NumeroDigitos, time.Now().UTC(), orquestrador.ValidadeDataJud)
 			svcs.Cache.Definir("datajud_backoff:"+item.NumeroDigitos, false, 1*time.Millisecond)
 			persist.SalvarSnapshot(ctx, proc, true)
 			persist.RemoverRetry(ctx, item.NumeroDigitos)

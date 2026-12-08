@@ -122,7 +122,7 @@ func consultar(r *web.Request, numeroFormatado string, comPublicacoes bool, modo
 	if id := appmw.IdentidadeFrom(r); id != nil {
 		clienteID = id.ClienteID
 	}
-	proc, avisos, err := actions.ConsultarProcessoPriorizandoMNI(r, clienteID, numeroFormatado, comPublicacoes, modo)
+	proc, avisos, rastro, err := actions.ConsultarProcessoPriorizandoMNIRastreado(r, clienteID, numeroFormatado, comPublicacoes, modo)
 	if err != nil {
 		if errors.Is(err, domain.ErrNumeroInvalido) {
 			return apierr.JSON(r, http.StatusUnprocessableEntity, "numero_invalido", "Número fora do padrão CNJ.")
@@ -144,11 +144,12 @@ func consultar(r *web.Request, numeroFormatado string, comPublicacoes bool, modo
 	}
 
 	return web.JSON(domain.RespostaProcesso{
-		OK:           true,
-		ConsultadoEm: date.Now(r).UTC().Format(time.RFC3339),
-		TempoMs:      time.Since(inicio).Milliseconds(),
-		Avisos:       avisos,
-		Processo:     *proc,
+		OK:              true,
+		ConsultadoEm:    date.Now(r).UTC().Format(time.RFC3339),
+		TempoMs:         time.Since(inicio).Milliseconds(),
+		Avisos:          avisos,
+		Rastreabilidade: rastro,
+		Processo:        *proc,
 	})
 }
 

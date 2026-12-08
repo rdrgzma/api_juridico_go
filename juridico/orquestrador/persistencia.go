@@ -16,7 +16,7 @@ import (
 type StorePersistencia interface {
 	SalvarSnapshot(ctx context.Context, proc *domain.Processo, temDataJud bool)
 	ObterSnapshot(ctx context.Context, numeroDigitos string) (proc *domain.Processo, atualizadoEm time.Time, temDataJud bool, ok bool)
-	EnfileirarRetry(ctx context.Context, numeroDigitos, numeroFormatado, tribunal, motivo string)
+	EnfileirarRetry(ctx context.Context, numeroDigitos, numeroFormatado, tribunal, motivo string) bool
 	RemoverRetry(ctx context.Context, numeroDigitos string)
 }
 
@@ -120,9 +120,9 @@ func (s *SQLitePersistencia) ObterSnapshot(ctx context.Context, numeroDigitos st
 	return &proc, rows[0].AtualizadoEm, rows[0].TemDataJud == 1, true
 }
 
-func (s *SQLitePersistencia) EnfileirarRetry(ctx context.Context, numeroDigitos, numeroFormatado, tribunal, motivo string) {
+func (s *SQLitePersistencia) EnfileirarRetry(ctx context.Context, numeroDigitos, numeroFormatado, tribunal, motivo string) bool {
 	if s == nil || ctx == nil || strings.TrimSpace(numeroDigitos) == "" {
-		return
+		return false
 	}
 	now := time.Now().UTC()
 	proxima := now.Add(90 * time.Second)
@@ -130,8 +130,9 @@ func (s *SQLitePersistencia) EnfileirarRetry(ctx context.Context, numeroDigitos,
 		motivo = motivo[:400]
 	}
 
+	var enfileirado bool
 	safeDBExec(func() {
-		_, _ = db.Exec(ctx, `
+		_, err := db.Exec(ctx, `
 			INSERT INTO fila_sincronizacao_cnj
 				(numero_digitos, numero_formatado, tribunal, tentativas, proxima_tentativa_em, ultimo_erro, criado_em, atualizado_em)
 			VALUES (?, ?, ?, 0, ?, ?, ?, ?)
@@ -139,7 +140,11 @@ func (s *SQLitePersistencia) EnfileirarRetry(ctx context.Context, numeroDigitos,
 				ultimo_erro   = excluded.ultimo_erro,
 				atualizado_em = excluded.atualizado_em
 		`, numeroDigitos, numeroFormatado, tribunal, proxima, motivo, now, now)
+		if err == nil {
+			enfileirado = true
+		}
 	})
+	return enfileirado
 }
 
 func (s *SQLitePersistencia) RemoverRetry(ctx context.Context, numeroDigitos string) {
