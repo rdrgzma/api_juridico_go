@@ -96,6 +96,7 @@ func share(r *web.Request) (inertia.Props, error) {
 					"permite_calculadora":         cli.CalculadoraHabilitada || user.IsAdmin(),
 					"permite_mni":                 cli.MNIHabilitado || user.IsAdmin(),
 					"permite_alertas":             cli.AlertasHabilitados || user.IsAdmin(),
+					"permite_acompanhamento":      cli.AcompanhamentoHabilitado || user.IsAdmin(),
 				}
 			}
 		} else if user.IsAdmin() {
@@ -116,6 +117,7 @@ func share(r *web.Request) (inertia.Props, error) {
 				"permite_calculadora":         true,
 				"permite_mni":                 true,
 				"permite_alertas":             true,
+				"permite_acompanhamento":      true,
 			}
 		}
 	}

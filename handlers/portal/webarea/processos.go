@@ -167,6 +167,11 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 
 		novasMovs, naCarteira, procCarteiraID := actions.SincronizarMovimentacoesDeConsulta(r, cliente.ID, proc)
 
+		acompEstado := actions.ObterEstadoAcompanhamento(r, cliente, parsed.Formatado)
+		if user := models.CurrentUser(r); user != nil && user.IsAdmin() {
+			acompEstado.AcompanhamentoHabilitado = true
+		}
+
 		respMap := map[string]any{
 			"ok":               true,
 			"consultado_em":    date.Now(r).UTC().Format(time.RFC3339),
@@ -174,7 +179,7 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 			"avisos":           avisos,
 			"rastreabilidade":  rastro,
 			"processo":         *proc,
-			"acompanhamento":   actions.ObterEstadoAcompanhamento(r, cliente, parsed.Formatado),
+			"acompanhamento":   acompEstado,
 			"status_tribunais": services.From(r).Orquestrador.ListarStatusTribunais(),
 		}
 		if naCarteira {
@@ -221,6 +226,14 @@ func AcompanharProcesso(r *web.Request) *web.Response {
 	if fail != nil {
 		return fail
 	}
+	user := models.CurrentUser(r)
+	if !cliente.AcompanhamentoHabilitado && (user == nil || !user.IsAdmin()) {
+		return erroJSON(http.StatusForbidden, "recurso_nao_habilitado",
+			"O acompanhamento de processos não está habilitado no seu plano. Solicite a liberação ao administrador.")
+	}
+	if user != nil && user.IsAdmin() {
+		cliente.AcompanhamentoHabilitado = true
+	}
 	var input struct {
 		Numero           string `json:"numero"`
 		NotificarCliente bool   `json:"notificar_cliente"`
@@ -230,6 +243,9 @@ func AcompanharProcesso(r *web.Request) *web.Response {
 	}
 	estado, err := actions.AtivarAcompanhamentoProcesso(r, cliente, input.Numero, input.NotificarCliente)
 	if err != nil {
+		if errors.Is(err, actions.ErrAcompanhamentoNaoHabilitado) {
+			return erroJSON(http.StatusForbidden, "recurso_nao_habilitado", err.Error())
+		}
 		return erroJSON(http.StatusUnprocessableEntity, "numero_invalido", err.Error())
 	}
 	return web.JSON(map[string]any{

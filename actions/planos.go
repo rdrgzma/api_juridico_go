@@ -84,6 +84,7 @@ func EnsureDefaultPlanos(ctx context.Context) error {
 			IncluiCalculadora:            true,
 			IncluiMNI:                    true,
 			IncluiAlertas:                true,
+			IncluiAcompanhamento:         true,
 			Ativo:                        true,
 			Ordem:                        2,
 		},
@@ -107,6 +108,7 @@ func EnsureDefaultPlanos(ctx context.Context) error {
 			IncluiCalculadora:            true,
 			IncluiMNI:                    true,
 			IncluiAlertas:                true,
+			IncluiAcompanhamento:         true,
 			Ativo:                        true,
 			Ordem:                        3,
 		},
@@ -170,13 +172,13 @@ func TransferirClientesDePlano(
 				SET plano = ?, valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
 				    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
-				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?, calculadora_habilitada = ?, mni_habilitado = ?, alertas_habilitados = ?,
+				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?, calculadora_habilitada = ?, mni_habilitado = ?, alertas_habilitados = ?, acompanhamento_habilitado = ?,
 				    perfil = ?, updated_at = ?
 				WHERE plano = ?
 			`, destino.Slug, destino.ValorMensalCentavos, destino.LimiteMensal, destino.LimitePorMinuto,
 				destino.IncluiRelatorios, destino.LimiteRelatoriosMes, destino.PeriodicidadeRelatorioPadrao,
 				destino.IncluiEquipeWhitelabel, destino.IncluiAgenda, destino.AgendaMultiplosColaboradores,
-				destino.IncluiCadastrosJuridicos, destino.IncluiGED, destino.IncluiFaturamentoCliente, destino.IncluiCalculadora, destino.IncluiMNI, destino.IncluiAlertas,
+				destino.IncluiCadastrosJuridicos, destino.IncluiGED, destino.IncluiFaturamentoCliente, destino.IncluiCalculadora, destino.IncluiMNI, destino.IncluiAlertas, destino.IncluiAcompanhamento,
 				destino.PerfilPadrao, now, origemSlug)
 		case sincronizarLimites:
 			res, err = db.Exec(txCtx, `
@@ -184,13 +186,13 @@ func TransferirClientesDePlano(
 				SET plano = ?, valor_mensal_centavos = ?, limite_mensal = ?, limite_por_minuto = ?,
 				    relatorios_habilitados = ?, limite_relatorios_mes = ?, relatorio_periodicidade = ?,
 				    equipe_whitelabel_habilitado = ?, agenda_habilitada = ?, agenda_multiplos_colaboradores = ?,
-				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?, calculadora_habilitada = ?, mni_habilitado = ?, alertas_habilitados = ?,
+				    cadastros_juridicos_habilitado = ?, ged_habilitado = ?, faturamento_cliente_habilitado = ?, calculadora_habilitada = ?, mni_habilitado = ?, alertas_habilitados = ?, acompanhamento_habilitado = ?,
 				    updated_at = ?
 				WHERE plano = ?
 			`, destino.Slug, destino.ValorMensalCentavos, destino.LimiteMensal, destino.LimitePorMinuto,
 				destino.IncluiRelatorios, destino.LimiteRelatoriosMes, destino.PeriodicidadeRelatorioPadrao,
 				destino.IncluiEquipeWhitelabel, destino.IncluiAgenda, destino.AgendaMultiplosColaboradores,
-				destino.IncluiCadastrosJuridicos, destino.IncluiGED, destino.IncluiFaturamentoCliente, destino.IncluiCalculadora, destino.IncluiMNI, destino.IncluiAlertas,
+				destino.IncluiCadastrosJuridicos, destino.IncluiGED, destino.IncluiFaturamentoCliente, destino.IncluiCalculadora, destino.IncluiMNI, destino.IncluiAlertas, destino.IncluiAcompanhamento,
 				now, origemSlug)
 		case sincronizarPerfil:
 			res, err = db.Exec(txCtx, `
@@ -240,6 +242,7 @@ func TransferirClienteParaPlano(
 		cliente.CalculadoraHabilitada = destino.IncluiCalculadora
 		cliente.MNIHabilitado = destino.IncluiMNI
 		cliente.AlertasHabilitados = destino.IncluiAlertas
+		cliente.AcompanhamentoHabilitado = destino.IncluiAcompanhamento
 		if destino.PeriodicidadeRelatorioPadrao != "" {
 			cliente.RelatorioPeriodicidade = destino.PeriodicidadeRelatorioPadrao
 		}

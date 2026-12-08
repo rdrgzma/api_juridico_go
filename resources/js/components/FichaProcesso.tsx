@@ -96,6 +96,7 @@ export interface FichaAcompanhamento {
     acompanhando: boolean;
     processo_id?: number;
     acompanhado_desde_em?: string;
+    acompanhamento_habilitado?: boolean;
     alertas_habilitados?: boolean;
     notificar_advogado?: boolean;
     notificar_cliente?: boolean;
@@ -109,6 +110,7 @@ interface Props {
     rastreabilidade?: FichaRastreabilidade | null;
     documentosGed?: FichaDocumentoGed[];
     acompanhamento?: FichaAcompanhamento | null;
+    permiteAcompanhamento?: boolean;
     permiteAgenda?: boolean;
     permiteGED?: boolean;
     onAgendar?: (mov: FichaMovimentacao) => void;
@@ -230,6 +232,7 @@ export default function FichaProcesso({
     rastreabilidade,
     documentosGed = [],
     acompanhamento: acompanhamentoInicial = null,
+    permiteAcompanhamento,
     permiteAgenda = false,
     permiteGED = false,
     onAgendar,
@@ -607,22 +610,31 @@ export default function FichaProcesso({
                             </a>
                         )}
                         <div className="mt-2 flex flex-wrap items-center gap-2 sm:justify-end">
-                            <button
-                                type="button"
-                                disabled={acompLoading}
-                                onClick={handleToggleAcompanhamento}
-                                className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold transition disabled:opacity-50 ${
-                                    acomp?.acompanhando
-                                        ? 'border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
-                                        : 'bg-emerald-600 text-white hover:bg-emerald-500'
-                                }`}
-                            >
-                                {acompLoading
-                                    ? 'Salvando...'
-                                    : acomp?.acompanhando
-                                      ? 'Parar de acompanhar'
-                                      : 'Acompanhar processo'}
-                            </button>
+                            {(permiteAcompanhamento ?? acomp?.acompanhamento_habilitado ?? true) || acomp?.acompanhando ? (
+                                <button
+                                    type="button"
+                                    disabled={acompLoading}
+                                    onClick={handleToggleAcompanhamento}
+                                    className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold transition disabled:opacity-50 ${
+                                        acomp?.acompanhando
+                                            ? 'border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                                            : 'bg-emerald-600 text-white hover:bg-emerald-500'
+                                    }`}
+                                >
+                                    {acompLoading
+                                        ? 'Salvando...'
+                                        : acomp?.acompanhando
+                                          ? 'Parar de acompanhar'
+                                          : 'Acompanhar processo'}
+                                </button>
+                            ) : (
+                                <span
+                                    title="Acompanhamento contínuo não habilitado no plano atual"
+                                    className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-[11px] font-medium text-slate-500"
+                                >
+                                    Acompanhamento indisponível no plano
+                                </span>
+                            )}
                         </div>
                         {acomp?.acompanhando && (
                             <p className="mt-1 text-[10px] text-emerald-700">

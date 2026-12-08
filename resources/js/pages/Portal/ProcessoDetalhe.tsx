@@ -116,6 +116,7 @@ interface Props {
     fichaProcesso?: FichaProcessoDados;
     rastreabilidade?: FichaRastreabilidade;
     acompanhamento?: FichaAcompanhamento;
+    permiteAcompanhamento?: boolean;
     permiteAgenda: boolean;
     permiteGED?: boolean;
     documentosGed?: GedDocMini[];
@@ -149,6 +150,7 @@ export default function ProcessoDetalhe({
     fichaProcesso,
     rastreabilidade,
     acompanhamento,
+    permiteAcompanhamento = false,
     permiteAgenda,
     permiteGED = false,
     documentosGed = [],
@@ -558,6 +560,7 @@ export default function ProcessoDetalhe({
                             rastreabilidade={rastreabilidade}
                             documentosGed={documentosGed}
                             acompanhamento={acompanhamento ?? null}
+                            permiteAcompanhamento={permiteAcompanhamento}
                             permiteAgenda={permiteAgenda}
                             permiteGED={permiteGED}
                             onComentar={(m) => {

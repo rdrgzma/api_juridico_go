@@ -28,6 +28,7 @@ interface PlanoRow {
     inclui_calculadora: boolean;
     inclui_mni: boolean;
     inclui_alertas: boolean;
+    inclui_acompanhamento: boolean;
     ativo: boolean;
     ordem: number;
     total_clientes: number;
@@ -79,6 +80,7 @@ export default function Planos({ planos }: Props) {
         inclui_calculadora: true,
         inclui_mni: true,
         inclui_alertas: true,
+        inclui_acompanhamento: true,
         ordem: planos.length + 1,
         ativo: true,
         aplicar_aos_clientes: false,
@@ -109,6 +111,7 @@ export default function Planos({ planos }: Props) {
             inclui_calculadora: true,
             inclui_mni: true,
             inclui_alertas: true,
+            inclui_acompanhamento: true,
             ordem: planos.length + 1,
             ativo: true,
             aplicar_aos_clientes: false,
@@ -141,6 +144,7 @@ export default function Planos({ planos }: Props) {
             inclui_calculadora: Boolean(p.inclui_calculadora),
             inclui_mni: Boolean(p.inclui_mni),
             inclui_alertas: Boolean(p.inclui_alertas),
+            inclui_acompanhamento: Boolean(p.inclui_acompanhamento),
             ordem: p.ordem,
             ativo: p.ativo,
             aplicar_aos_clientes: false,
@@ -375,6 +379,12 @@ export default function Planos({ planos }: Props) {
                                                     {p.inclui_alertas ? 'Incluído' : 'Não incluído'}
                                                 </span>
                                             </p>
+                                            <p className="mt-0.5 text-[11px] font-medium text-slate-700">
+                                                Acompanhamento de Processos:{' '}
+                                                <span className={p.inclui_acompanhamento ? 'text-emerald-700' : 'text-slate-400'}>
+                                                    {p.inclui_acompanhamento ? 'Incluído' : 'Não incluído'}
+                                                </span>
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
@@ -420,13 +430,14 @@ export default function Planos({ planos }: Props) {
                         form.data.inclui_calculadora,
                         form.data.inclui_mni,
                         form.data.inclui_alertas,
+                        form.data.inclui_acompanhamento,
                     ].filter(Boolean).length;
 
                     const abas: { id: AbaModalPlano; label: string; badge?: string }[] = [
                         { id: 'cadastro', label: 'Cadastro' },
                         { id: 'valores', label: 'Valores' },
                         { id: 'limites', label: 'Limites' },
-                        { id: 'recursos', label: 'Recursos', badge: `${recursosAtivosCount}/9` },
+                        { id: 'recursos', label: 'Recursos', badge: `${recursosAtivosCount}/10` },
                     ];
 
                     return (
@@ -919,6 +930,18 @@ export default function Planos({ planos }: Props) {
                                                             className="rounded border-slate-300"
                                                         />
                                                         Incluir Alertas Automáticos de Movimentações por E-mail (Advogado e Cliente)
+                                                    </label>
+                                                </div>
+
+                                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                                    <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={form.data.inclui_acompanhamento}
+                                                            onChange={(e) => form.setData('inclui_acompanhamento', e.target.checked)}
+                                                            className="rounded border-slate-300"
+                                                        />
+                                                        Incluir Acompanhamento Contínuo de Processos na Ficha (Botão Acompanhar &amp; Fila CNJ)
                                                     </label>
                                                 </div>
                                             </div>

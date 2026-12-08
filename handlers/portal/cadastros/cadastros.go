@@ -953,17 +953,23 @@ func ProcessosShow(r *web.Request) *web.Response {
 
 	fichaProcesso, rastroLocal := montarFichaLocalCarteira(r, proc, clienteVinculado, partes, movs)
 
+	acompEstado := actions.ObterEstadoAcompanhamento(r, cli, proc.NumeroCNJ)
+	if user.IsAdmin() {
+		acompEstado.AcompanhamentoHabilitado = true
+	}
+
 	return inertia.Render("Portal/ProcessoDetalhe", inertia.Props{
-		"processo":           proc,
-		"clienteVinculado":   clienteVinculado,
-		"partes":             partes,
-		"movimentacoes":      movs,
-		"comentarios":        comentarios,
-		"clientesOpts":       clientesOpts,
-		"fichaProcesso":      fichaProcesso,
-		"rastreabilidade":    rastroLocal,
-		"acompanhamento":     actions.ObterEstadoAcompanhamento(r, cli, proc.NumeroCNJ),
-		"permiteAgenda":      cli.AgendaHabilitada || user.IsAdmin(),
+		"processo":               proc,
+		"clienteVinculado":       clienteVinculado,
+		"partes":                 partes,
+		"movimentacoes":          movs,
+		"comentarios":            comentarios,
+		"clientesOpts":           clientesOpts,
+		"fichaProcesso":          fichaProcesso,
+		"rastreabilidade":        rastroLocal,
+		"acompanhamento":         acompEstado,
+		"permiteAcompanhamento":  cli.AcompanhamentoHabilitado || user.IsAdmin(),
+		"permiteAgenda":          cli.AgendaHabilitada || user.IsAdmin(),
 		"permiteGED":         permiteGED,
 		"documentosGed":      docsGed,
 		"calculosVinculados": calculosVinculados,

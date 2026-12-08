@@ -23,6 +23,7 @@ func TestAcompanhamentoProcessoPontoInicialDeduplicacaoCancelamentoEAgenda(t *te
 
 	cli, userAdv, _ := createPortalUserComPerfil(t, client, "acomp-tjrs@escritorio.com.br", "segredo123", models.PerfilAmbos, 100)
 	cli.AlertasHabilitados = true
+	cli.AcompanhamentoHabilitado = true
 	cli.AlertaEmailAtivo = true
 	cli.AlertaEmailDestino = "alertas@acomp.com.br"
 	cli.AlertaJanelaInicio = "00:00"
@@ -154,5 +155,50 @@ func TestAcompanhamentoProcessoPontoInicialDeduplicacaoCancelamentoEAgenda(t *te
 	totalAgenda, _ := db.Select[cntRow](ctx, `SELECT COUNT(*) AS total FROM agenda_eventos WHERE cliente_id = ? AND numero_processo = ?`, cli.ID, cnjAlvo)
 	if len(totalAgenda) == 0 || totalAgenda[0].Total != 1 {
 		t.Fatalf("esperava compromisso criado na agenda após confirmação, obteve %+v (body=%s)", totalAgenda, agendaResp.Body)
+	}
+}
+
+func TestAcompanhamentoProcessoGovernancaPorPlanoECliente(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	cli, userAdv, _ := createPortalUserComPerfil(t, client, "acomp-gov@escritorio.com.br", "segredo123", models.PerfilAmbos, 100)
+	cli.AcompanhamentoHabilitado = false
+	if err := model.Save(ctx, &cli); err != nil {
+		t.Fatal(err)
+	}
+
+	cnjAlvo := "5002430-32.2026.8.21.0141"
+
+	// Sem acompanhamento habilitado no plano ou no cliente -> 403
+	respBloq := client.ActingAs(&userAdv).PostJSON("/portal/web/processos/acompanhar", map[string]any{
+		"numero": cnjAlvo,
+	}).AssertStatus(403)
+	if !strings.Contains(respBloq.Body, `"recurso_nao_habilitado"`) {
+		t.Fatalf("esperava codigo recurso_nao_habilitado, obteve: %s", respBloq.Body)
+	}
+
+	// Ao transferir para um plano com IncluiAcompanhamento=true e sincronizar limites -> 200
+	planoPro := models.PlanoConfig{
+		Slug:                 "pro-acomp",
+		Nome:                 "Pro Acompanhamento",
+		PerfilPadrao:         models.PerfilAmbos,
+		LimiteMensal:         1000,
+		LimitePorMinuto:      60,
+		IncluiAcompanhamento: true,
+		Ativo:                true,
+	}
+	if err := actions.TransferirClienteParaPlano(ctx, &cli, planoPro, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if !cli.AcompanhamentoHabilitado {
+		t.Fatalf("esperava AcompanhamentoHabilitado=true após transferência para plano com IncluiAcompanhamento=true")
+	}
+
+	respOk := client.ActingAs(&userAdv).PostJSON("/portal/web/processos/acompanhar", map[string]any{
+		"numero": cnjAlvo,
+	}).AssertOK()
+	if !strings.Contains(respOk.Body, `"acompanhando":true`) {
+		t.Fatalf("esperava acompanhando=true após liberação pelo plano, obteve: %s", respOk.Body)
 	}
 }

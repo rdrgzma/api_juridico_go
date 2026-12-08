@@ -29,6 +29,7 @@ interface PlanoOption {
     inclui_calculadora: boolean;
     inclui_mni: boolean;
     inclui_alertas: boolean;
+    inclui_acompanhamento: boolean;
     ativo: boolean;
 }
 
@@ -55,6 +56,7 @@ interface ClienteRow {
     calculadora_habilitada: boolean;
     mni_habilitado: boolean;
     alertas_habilitados: boolean;
+    acompanhamento_habilitado: boolean;
     ativo: boolean;
     observacoes: string | null;
     chaves_ativas: number;
@@ -133,6 +135,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         inclui_calculadora: false,
         inclui_mni: false,
         inclui_alertas: false,
+        inclui_acompanhamento: false,
     };
 
     const form = useForm({
@@ -157,6 +160,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
         calculadora_habilitada: Boolean(planoDefault.inclui_calculadora),
         mni_habilitado: Boolean(planoDefault.inclui_mni),
         alertas_habilitados: Boolean(planoDefault.inclui_alertas),
+        acompanhamento_habilitado: Boolean(planoDefault.inclui_acompanhamento),
         ativo: true,
         observacoes: '',
         senha_portal: '',
@@ -188,6 +192,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             calculadora_habilitada: Boolean(planoDefault.inclui_calculadora),
             mni_habilitado: Boolean(planoDefault.inclui_mni),
             alertas_habilitados: Boolean(planoDefault.inclui_alertas),
+            acompanhamento_habilitado: Boolean(planoDefault.inclui_acompanhamento),
             ativo: true,
             observacoes: '',
             senha_portal: '',
@@ -221,6 +226,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             calculadora_habilitada: Boolean(c.calculadora_habilitada),
             mni_habilitado: Boolean(c.mni_habilitado),
             alertas_habilitados: Boolean(c.alertas_habilitados),
+            acompanhamento_habilitado: Boolean(c.acompanhamento_habilitado),
             ativo: c.ativo,
             observacoes: c.observacoes ?? '',
             senha_portal: '',
@@ -253,6 +259,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
             calculadora_habilitada: Boolean(encontrado.inclui_calculadora),
             mni_habilitado: Boolean(encontrado.inclui_mni),
             alertas_habilitados: Boolean(encontrado.inclui_alertas),
+            acompanhamento_habilitado: Boolean(encontrado.inclui_acompanhamento),
         }));
     }
 
@@ -546,6 +553,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                         form.data.calculadora_habilitada,
                         form.data.mni_habilitado,
                         form.data.alertas_habilitados,
+                        form.data.acompanhamento_habilitado,
                     ].filter(Boolean).length;
 
                     return (
@@ -558,7 +566,7 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                 { id: 'dados', label: 'Dados Gerais' },
                                 { id: 'plano', label: 'Plano & Perfil' },
                                 { id: 'limites', label: 'Limites' },
-                                { id: 'recursos', label: 'Recursos', badge: `${recursosClienteCount}/9` },
+                                { id: 'recursos', label: 'Recursos', badge: `${recursosClienteCount}/10` },
                             ]}
                             activeTab={abaModal}
                             onTabChange={(id) => setAbaModal(id as AbaModalCliente)}
@@ -994,6 +1002,18 @@ export default function Clientes({ clientes, planos, busca, perfilFiltro = '' }:
                                                 className="rounded border-slate-300"
                                             />
                                             Habilitar Alertas Automáticos de Movimentações por E-mail
+                                        </label>
+                                    </div>
+
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                        <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-900">
+                                            <input
+                                                type="checkbox"
+                                                checked={form.data.acompanhamento_habilitado}
+                                                onChange={(e) => form.setData('acompanhamento_habilitado', e.target.checked)}
+                                                className="rounded border-slate-300"
+                                            />
+                                            Habilitar Acompanhamento Contínuo de Processos na Ficha
                                         </label>
                                     </div>
                                 </div>

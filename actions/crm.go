@@ -209,6 +209,7 @@ func ConverterLeadEmCliente(
 	calcHab := false
 	mniHab := false
 	alertasHab := false
+	acompHab := false
 	if planoCfg != nil {
 		slug = planoCfg.Slug
 		valorMensal = planoCfg.ValorMensalCentavos
@@ -231,6 +232,7 @@ func ConverterLeadEmCliente(
 		calcHab = planoCfg.IncluiCalculadora
 		mniHab = planoCfg.IncluiMNI
 		alertasHab = planoCfg.IncluiAlertas
+		acompHab = planoCfg.IncluiAcompanhamento
 	}
 
 	switch strings.ToLower(strings.TrimSpace(perfilRaw)) {
@@ -279,6 +281,7 @@ func ConverterLeadEmCliente(
 			CalculadoraHabilitada:         calcHab,
 			MNIHabilitado:                 mniHab,
 			AlertasHabilitados:            alertasHab,
+			AcompanhamentoHabilitado:      acompHab,
 			AlertaEmailAtivo:              true,
 			AlertaJanelaInicio:            "08:00",
 			AlertaJanelaFim:               "20:00",

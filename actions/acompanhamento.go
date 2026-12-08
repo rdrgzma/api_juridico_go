@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -13,18 +14,22 @@ import (
 	"app/models"
 )
 
+var ErrAcompanhamentoNaoHabilitado = errors.New("o acompanhamento de processos não está habilitado no seu plano atual")
+
 type EstadoAcompanhamento struct {
-	Acompanhando       bool   `json:"acompanhando"`
-	ProcessoID         int64  `json:"processo_id,omitempty"`
-	AcompanhadoDesdeEm string `json:"acompanhado_desde_em,omitempty"`
-	AlertasHabilitados bool   `json:"alertas_habilitados"`
-	NotificarAdvogado  bool   `json:"notificar_advogado"`
-	NotificarCliente   bool   `json:"notificar_cliente"`
+	Acompanhando             bool   `json:"acompanhando"`
+	ProcessoID               int64  `json:"processo_id,omitempty"`
+	AcompanhadoDesdeEm       string `json:"acompanhado_desde_em,omitempty"`
+	AcompanhamentoHabilitado bool   `json:"acompanhamento_habilitado"`
+	AlertasHabilitados       bool   `json:"alertas_habilitados"`
+	NotificarAdvogado        bool   `json:"notificar_advogado"`
+	NotificarCliente         bool   `json:"notificar_cliente"`
 }
 
 func ObterEstadoAcompanhamento(ctx context.Context, cli models.Cliente, numeroCNJ string) EstadoAcompanhamento {
 	res := EstadoAcompanhamento{
-		AlertasHabilitados: cli.AlertasHabilitados && cli.AlertaEmailAtivo,
+		AcompanhamentoHabilitado: cli.AcompanhamentoHabilitado,
+		AlertasHabilitados:       cli.AlertasHabilitados && cli.AlertaEmailAtivo,
 	}
 	parsed := cnj.Parse(numeroCNJ)
 	if !parsed.Valido || cli.ID <= 0 {
@@ -52,6 +57,9 @@ func ObterEstadoAcompanhamento(ctx context.Context, cli models.Cliente, numeroCN
 // AtivarAcompanhamentoProcesso registra o processo na carteira (se necessário), importa o histórico
 // local do snapshot L2 de forma silenciosa (ponto inicial) e ativa o acompanhamento por e-mail.
 func AtivarAcompanhamentoProcesso(ctx context.Context, cli models.Cliente, numeroCNJ string, notificarCliente bool) (EstadoAcompanhamento, error) {
+	if !cli.AcompanhamentoHabilitado {
+		return EstadoAcompanhamento{}, ErrAcompanhamentoNaoHabilitado
+	}
 	parsed := cnj.Parse(numeroCNJ)
 	if !parsed.Valido {
 		return EstadoAcompanhamento{}, ErrNumeroCNJInvalido
