@@ -92,8 +92,8 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	urlLaudo, _ := urls.Route(r, "laudos.show", "uuid", calculo.UUID)
-	urlValidacao, _ := urls.Route(r, "laudos.verify", "uuid", calculo.UUID)
+	urlLaudo := "/laudo/" + calculo.UUID + "/imprimir"
+	urlValidacao := "/validar/" + calculo.UUID
 
 	return web.JSON(map[string]any{
 		"ok":            true,
@@ -117,6 +117,9 @@ func Show(r *web.Request) *web.Response {
 	urlValidacao, err := urls.Route(r, "laudos.verify", "uuid", calculo.UUID)
 	if err != nil || urlValidacao == "" {
 		urlValidacao = r.Root() + "/validar/" + calculo.UUID
+	}
+	if strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") && strings.HasPrefix(urlValidacao, "http://") {
+		urlValidacao = "https://" + strings.TrimPrefix(urlValidacao, "http://")
 	}
 
 	var requisicao map[string]any

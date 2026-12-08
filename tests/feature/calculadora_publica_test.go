@@ -169,6 +169,9 @@ func TestEmitirImprimirExportarEValidarLaudoCertificado(t *testing.T) {
 	if emitido.UUID == "" || len(emitido.Hash) != 64 {
 		t.Fatalf("esperava uuid e hash SHA-256 de 64 chars, obteve uuid=%q hash=%q", emitido.UUID, emitido.Hash)
 	}
+	if emitido.URLLaudo != "/laudo/"+emitido.UUID+"/imprimir" || emitido.URLValidacao != "/validar/"+emitido.UUID {
+		t.Fatalf("esperava rotas relativas para evitar mixed-content, obteve url_laudo=%q url_validacao=%q", emitido.URLLaudo, emitido.URLValidacao)
+	}
 
 	client.AssertDatabaseHas("calculos_salvos", db.Values{
 		"uuid":           emitido.UUID,

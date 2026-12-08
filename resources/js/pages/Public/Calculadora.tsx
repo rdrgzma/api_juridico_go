@@ -412,8 +412,8 @@ export default function Calculadora({
             setLaudoEmitido({
                 uuid: data.uuid,
                 hash: data.hash ?? '',
-                url_laudo: data.url_laudo ?? `/laudo/${data.uuid}/imprimir`,
-                url_validacao: data.url_validacao ?? `/validar/${data.uuid}`,
+                url_laudo: `/laudo/${data.uuid}/imprimir`,
+                url_validacao: `/validar/${data.uuid}`,
             });
         } catch {
             setEmitirErro('Falha de rede ao gerar o laudo certificado.');
