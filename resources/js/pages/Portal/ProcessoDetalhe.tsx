@@ -553,6 +553,7 @@ export default function ProcessoDetalhe({
                         <FichaProcesso
                             processo={dadosFicha}
                             rastreabilidade={rastreabilidade}
+                            documentosGed={documentosGed}
                             permiteAgenda={permiteAgenda}
                             onComentar={(m) => {
                                 if (typeof m.id === 'number') {

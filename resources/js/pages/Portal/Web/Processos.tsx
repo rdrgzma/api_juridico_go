@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type FormEvent } from 'react';
 import FichaProcesso, {
+    type FichaDocumentoGed,
     type FichaMovimentacao,
     type FichaProcessoDados,
     type FichaRastreabilidade,
@@ -287,6 +288,7 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
         tempo_ms: number;
         avisos?: string[];
         rastreabilidade?: RastreabilidadeConsulta;
+        documentos_ged?: FichaDocumentoGed[];
         carteira_sincronizada?: { processo_id: number; novas_movimentacoes: number };
         processo: ProcessoDetalhado;
     } | null>(null);
@@ -679,6 +681,7 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
                             tempoMs={procResp?.tempo_ms}
                             avisos={procResp?.avisos ?? []}
                             rastreabilidade={procResp?.rastreabilidade as FichaRastreabilidade | undefined}
+                            documentosGed={procResp?.documentos_ged ?? []}
                             permiteAgenda={permiteAgenda}
                             onAgendar={openAgendaFromMov}
                             headerExtra={

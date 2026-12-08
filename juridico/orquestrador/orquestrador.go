@@ -1043,34 +1043,16 @@ func (o *Orquestrador) juntarPublicacoes(proc *domain.Processo, pubs []domain.Pu
 		if proc.Movimentacoes[i].Link == "" && proc.Link != "" {
 			proc.Movimentacoes[i].Link = proc.Link
 		}
-		// Se for movimento do DataJud sem LinkPeca, verifica se é publicação/ato judicial correspondente a uma publicação do DJEN (janela de até 3 dias)
+		// Vincula LinkPeca a movimento do DataJud somente por identificador oficial ou referência explícita
+		// (nunca por mera proximidade de data, preservando itens independentes quando o vínculo for incerto).
 		if proc.Movimentacoes[i].Fonte == string(domain.FonteDataJud) && proc.Movimentacoes[i].LinkPeca == "" {
-			tipoMov := proc.Movimentacoes[i].Tipo
-			descLower := strings.ToLower(proc.Movimentacoes[i].Descricao)
-			ehAtoPublicavel := tipoMov == string(domain.TipoPublicacaoDJE) ||
-				tipoMov == string(domain.TipoIntimacao) ||
-				tipoMov == string(domain.TipoSentenca) ||
-				tipoMov == string(domain.TipoDecisao) ||
-				tipoMov == string(domain.TipoDespacho) ||
-				strings.Contains(descLower, "publica") ||
-				strings.Contains(descLower, "diário") ||
-				strings.Contains(descLower, "expedição")
-			if ehAtoPublicavel && !proc.Movimentacoes[i].Data.IsZero() {
-				for _, pub := range pubs {
-					if pub.LinkPeca == "" {
-						continue
-					}
-					tPub, _ := comunica.ParseDataDJEN(pub.DataDisponibilizacao)
-					if !tPub.IsZero() {
-						diff := tPub.Sub(proc.Movimentacoes[i].Data)
-						if diff < 0 {
-							diff = -diff
-						}
-						if diff <= 72*time.Hour {
-							proc.Movimentacoes[i].LinkPeca = pub.LinkPeca
-							break
-						}
-					}
+			for _, pub := range pubs {
+				if pub.LinkPeca == "" {
+					continue
+				}
+				if vinculoPecaConfirmado(proc.Movimentacoes[i], pub) {
+					proc.Movimentacoes[i].LinkPeca = pub.LinkPeca
+					break
 				}
 			}
 		}
@@ -1297,4 +1279,22 @@ func montarTitulo(polos domain.Polos) string {
 	}
 
 	return fmt.Sprintf("%s × %s", ativoStr, passivoStr)
+}
+
+func vinculoPecaConfirmado(mov domain.Movimentacao, pub domain.Publicacao) bool {
+	pubID := strings.TrimSpace(pub.ID)
+	if pubID != "" {
+		if mov.IDExterno == "comunica-"+pubID {
+			return true
+		}
+		if len(pubID) >= 4 && (strings.Contains(mov.Complemento, pubID) || strings.Contains(mov.Descricao, pubID)) {
+			return true
+		}
+	}
+	if linkP := strings.TrimSpace(pub.LinkPeca); linkP != "" {
+		if strings.Contains(mov.Complemento, linkP) || mov.Link == linkP {
+			return true
+		}
+	}
+	return false
 }

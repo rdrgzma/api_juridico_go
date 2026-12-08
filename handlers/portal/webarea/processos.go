@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -14,6 +15,7 @@ import (
 	"app/handlers/portal/portalctx"
 	"app/juridico/cnj"
 	"app/juridico/domain"
+	"app/models"
 	"app/services"
 )
 
@@ -178,6 +180,35 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 			respMap["carteira_sincronizada"] = map[string]any{
 				"processo_id":         procCarteiraID,
 				"novas_movimentacoes": novasMovs,
+			}
+			user := models.CurrentUser(r)
+			if user != nil && (cliente.GedHabilitado || user.IsAdmin()) && procCarteiraID > 0 {
+				type gedMiniRow struct {
+					ID           int64     `json:"id" db:"id"`
+					UUID         string    `json:"uuid" db:"uuid"`
+					OwnerUserID  int64     `json:"owner_user_id" db:"owner_user_id"`
+					OwnerNome    string    `json:"owner_nome" db:"owner_nome"`
+					Visibilidade string    `json:"visibilidade" db:"visibilidade"`
+					Titulo       string    `json:"titulo" db:"titulo"`
+					Categoria    string    `json:"categoria" db:"categoria"`
+					NomeOriginal string    `json:"nome_original" db:"nome_original"`
+					TamanhoBytes int64     `json:"tamanho_bytes" db:"tamanho_bytes"`
+					CreatedAt    time.Time `json:"created_at" db:"created_at"`
+				}
+				docsGed, gErr := db.Select[gedMiniRow](r, `
+					SELECT gd.id, gd.uuid, gd.owner_user_id, COALESCE(u.name, '') AS owner_nome,
+					       gd.visibilidade, gd.titulo, gd.categoria, gd.nome_original, gd.tamanho_bytes, gd.created_at
+					FROM ged_documentos gd
+					LEFT JOIN users u ON u.id = gd.owner_user_id
+					WHERE gd.escopo_tenant = 'portal'
+					  AND gd.cliente_id = ?
+					  AND gd.processo_juridico_id = ?
+					  AND (gd.visibilidade = 'escritorio' OR gd.owner_user_id = ?)
+					ORDER BY gd.id DESC
+				`, cliente.ID, procCarteiraID, user.ID)
+				if gErr == nil && len(docsGed) > 0 {
+					respMap["documentos_ged"] = docsGed
+				}
 			}
 		}
 		return web.JSON(respMap)

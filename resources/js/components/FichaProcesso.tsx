@@ -76,12 +76,26 @@ export interface FichaProcessoDados {
     fontes?: string[];
 }
 
+export interface FichaDocumentoGed {
+    id: number;
+    uuid: string;
+    owner_user_id: number;
+    owner_nome: string;
+    visibilidade: 'privado' | 'escritorio' | string;
+    titulo: string;
+    categoria: string;
+    nome_original: string;
+    tamanho_bytes: number;
+    created_at: string;
+}
+
 interface Props {
     processo: FichaProcessoDados;
     consultadoEm?: string;
     tempoMs?: number;
     avisos?: string[];
     rastreabilidade?: FichaRastreabilidade | null;
+    documentosGed?: FichaDocumentoGed[];
     permiteAgenda?: boolean;
     onAgendar?: (mov: FichaMovimentacao) => void;
     onComentar?: (mov: FichaMovimentacao) => void;
@@ -180,12 +194,27 @@ function limparTituloPlaceholder(titulo?: string): string {
     return t;
 }
 
+function isDecisaoJudicialAto(m: Pick<FichaMovimentacao, 'tipo' | 'descricao' | 'complemento'>): boolean {
+    const tipo = (m.tipo || '').toLowerCase();
+    const norm = normalizarTextoComparacao(`${m.descricao} ${m.complemento ?? ''}`);
+    if (/(concluso|conclusos|conclusao)\s+(para|ao|a)?\s*(despacho|decisao|sentenca|juiz)/.test(norm)) {
+        return false;
+    }
+    if (tipo === 'despacho' || tipo === 'decisao' || tipo === 'sentenca') {
+        return true;
+    }
+    return /(despacho proferido|proferido despacho|decisao interlocutoria|proferida decisao|sentenca proferida|proferida sentenca|julgamento|mero expediente)/.test(
+        norm,
+    );
+}
+
 export default function FichaProcesso({
     processo,
     consultadoEm,
     tempoMs,
     avisos = [],
     rastreabilidade,
+    documentosGed = [],
     permiteAgenda = false,
     onAgendar,
     onComentar,
@@ -285,6 +314,90 @@ export default function FichaProcesso({
         (processo.polos?.passivo?.length ?? 0) > 0 ||
         (processo.polos?.terceiros?.length ?? 0) > 0;
 
+    // Decisões do processo (despachos, decisões, sentenças efetivamente proferidos)
+    const decisoesProcesso = useMemo(() => {
+        const vistos = new Set<string>();
+        const lista: {
+            chave: string;
+            data: string;
+            descricao: string;
+            fonte: string;
+            linkDocumento?: string;
+            linkPublicacao?: string;
+        }[] = [];
+
+        for (let i = 0; i < itensTimeline.length; i++) {
+            const m = itensTimeline[i];
+            if (!isDecisaoJudicialAto(m)) continue;
+            const linkDoc = m.link_peca?.trim() || undefined;
+            const linkPub =
+                isPublicacaoAto(m) && m.link && m.link !== processo.link && m.link !== linkDoc
+                    ? m.link
+                    : undefined;
+            const chaveUnica = linkDoc
+                ? `doc:${linkDoc}`
+                : `ato:${parseChaveDia(m.data_formatada)}:${normalizarTextoComparacao(m.descricao).slice(0, 60)}`;
+            if (vistos.has(chaveUnica)) continue;
+            vistos.add(chaveUnica);
+            lista.push({
+                chave: `${chaveUnica}-${i}`,
+                data: m.data_formatada || '—',
+                descricao: m.descricao,
+                fonte: m.fonte || 'manual',
+                linkDocumento: linkDoc,
+                linkPublicacao: linkPub,
+            });
+        }
+        return lista;
+    }, [itensTimeline, processo.link]);
+
+    // Outros documentos únicos (GED autorizado + peças não-decisórias deduplicadas)
+    const outrosDocumentos = useMemo(() => {
+        const vistos = new Set<string>();
+        for (const d of decisoesProcesso) {
+            if (d.linkDocumento) vistos.add(d.linkDocumento);
+        }
+
+        const lista: {
+            chave: string;
+            titulo: string;
+            subtitulo: string;
+            fonte: string;
+            visibilidade?: string;
+            urlAbrir: string;
+        }[] = [];
+
+        for (const ged of documentosGed) {
+            const url = `/portal/ged/${ged.uuid}/download?inline=1`;
+            if (vistos.has(url)) continue;
+            vistos.add(url);
+            lista.push({
+                chave: `ged-${ged.uuid}`,
+                titulo: ged.titulo || ged.nome_original,
+                subtitulo: `${ged.categoria || 'documento'} · ${ged.nome_original}`,
+                fonte: 'GED',
+                visibilidade: ged.visibilidade,
+                urlAbrir: url,
+            });
+        }
+
+        for (let i = 0; i < itensTimeline.length; i++) {
+            const m = itensTimeline[i];
+            const linkDoc = m.link_peca?.trim();
+            if (!linkDoc || vistos.has(linkDoc)) continue;
+            vistos.add(linkDoc);
+            lista.push({
+                chave: `peca-${i}-${linkDoc}`,
+                titulo: m.descricao,
+                subtitulo: `${m.data_formatada || '—'}${m.orgao ? ` · ${m.orgao}` : ''}`,
+                fonte: m.fonte || 'tribunal',
+                urlAbrir: linkDoc,
+            });
+        }
+
+        return lista;
+    }, [decisoesProcesso, documentosGed, itensTimeline]);
+
     function toggleExplicacao(chaveItem: string) {
         setExplicacoesAbertas((prev) => ({ ...prev, [chaveItem]: !prev[chaveItem] }));
     }
@@ -353,7 +466,7 @@ export default function FichaProcesso({
                                 rel="noreferrer"
                                 className="mt-1 inline-block font-semibold text-indigo-600 hover:underline"
                             >
-                                Abrir no tribunal ↗
+                                Abrir processo no tribunal ↗
                             </a>
                         )}
                     </div>
@@ -525,6 +638,126 @@ export default function FichaProcesso({
 
             {timelineBefore}
 
+            {/* Seções Documentais: Decisões do processo e Outros documentos */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-slate-900">
+                            Decisões do processo ({decisoesProcesso.length})
+                        </h3>
+                        <span className="text-[11px] text-slate-500">
+                            Despachos, decisões e sentenças
+                        </span>
+                    </div>
+                    <div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1 text-xs">
+                        {decisoesProcesso.length === 0 ? (
+                            <p className="py-4 text-center text-slate-500">
+                                Nenhum despacho, decisão ou sentença identificado até o momento.
+                            </p>
+                        ) : (
+                            decisoesProcesso.map((d) => (
+                                <div
+                                    key={d.chave}
+                                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                                >
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div className="min-w-0 flex-1">
+                                            <p className="font-semibold text-slate-900 break-words">
+                                                {d.data} · {d.descricao}
+                                            </p>
+                                            <p className="mt-0.5 text-[11px] text-slate-500">
+                                                Fonte: <span className="uppercase">{d.fonte}</span>
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                            {d.linkDocumento ? (
+                                                <a
+                                                    href={d.linkDocumento}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                                >
+                                                    Abrir documento ↗
+                                                </a>
+                                            ) : (
+                                                <span className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-500">
+                                                    Inteiro teor indisponível
+                                                </span>
+                                            )}
+                                            {d.linkPublicacao && (
+                                                <a
+                                                    href={d.linkPublicacao}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                                >
+                                                    Ver publicação ↗
+                                                </a>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-slate-900">
+                            Outros documentos ({outrosDocumentos.length})
+                        </h3>
+                        <span className="text-[11px] text-slate-500">GED e peças anexas</span>
+                    </div>
+                    <div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1 text-xs">
+                        {outrosDocumentos.length === 0 ? (
+                            <p className="py-4 text-center text-slate-500">
+                                Nenhum outro documento ou peça disponível para este processo.
+                            </p>
+                        ) : (
+                            outrosDocumentos.map((doc) => (
+                                <div
+                                    key={doc.chave}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                                >
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <p className="font-semibold text-slate-900 break-words">
+                                                {doc.titulo}
+                                            </p>
+                                            {doc.visibilidade && (
+                                                <span
+                                                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                                        doc.visibilidade === 'privado'
+                                                            ? 'bg-amber-100 text-amber-800'
+                                                            : 'bg-slate-200 text-slate-700'
+                                                    }`}
+                                                >
+                                                    {doc.visibilidade === 'privado'
+                                                        ? 'Privado'
+                                                        : 'Escritório'}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="mt-0.5 text-[11px] text-slate-500">
+                                            {doc.subtitulo} · <span className="uppercase">{doc.fonte}</span>
+                                        </p>
+                                    </div>
+                                    <a
+                                        href={doc.urlAbrir}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                    >
+                                        Abrir documento ↗
+                                    </a>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+            </div>
+
             {/* Linha do tempo agrupada por dia com filtros locais e "Mostrar explicação" */}
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
                 <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -669,17 +902,19 @@ export default function FichaProcesso({
                                                                 rel="noreferrer"
                                                                 className="rounded-lg border border-indigo-200 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50"
                                                             >
-                                                                Ver peça ↗
+                                                                Abrir documento ↗
                                                             </a>
                                                         )}
-                                                        {m.link && (
+                                                        {m.link && m.link !== processo.link && m.link !== m.link_peca && (
                                                             <a
                                                                 href={m.link}
                                                                 target="_blank"
                                                                 rel="noreferrer"
                                                                 className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
                                                             >
-                                                                Referência oficial ↗
+                                                                {isPublicacaoAto(m)
+                                                                    ? 'Ver publicação ↗'
+                                                                    : 'Referência oficial ↗'}
                                                             </a>
                                                         )}
                                                         {explicacao && (
