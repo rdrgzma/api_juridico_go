@@ -14,6 +14,7 @@ import (
 	"app/actions"
 	"app/handlers/portal/portalctx"
 	"app/models"
+	"app/support/vault"
 )
 
 func resolveClienteAlertas(r *web.Request) (models.Cliente, *web.Response) {
@@ -95,9 +96,10 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Portal/Alertas", inertia.Props{
-		"cliente":   cliente,
-		"processos": processos,
-		"historico": historico,
+		"cliente":      cliente,
+		"temSmtpSenha": cliente.AlertaSmtpSenhaCifrada != "",
+		"processos":    processos,
+		"historico":    historico,
 	})
 }
 
@@ -108,10 +110,18 @@ func UpdateConfig(r *web.Request) *web.Response {
 	}
 
 	var input struct {
-		AlertaEmailAtivo   bool   `json:"alerta_email_ativo"`
-		AlertaEmailDestino string `json:"alerta_email_destino"`
-		AlertaJanelaInicio string `json:"alerta_janela_inicio"`
-		AlertaJanelaFim    string `json:"alerta_janela_fim"`
+		AlertaEmailAtivo         bool   `json:"alerta_email_ativo"`
+		AlertaEmailDestino       string `json:"alerta_email_destino"`
+		AlertaJanelaInicio       string `json:"alerta_janela_inicio"`
+		AlertaJanelaFim          string `json:"alerta_janela_fim"`
+		AlertaSmtpProprio        bool   `json:"alerta_smtp_proprio"`
+		AlertaSmtpHost           string `json:"alerta_smtp_host"`
+		AlertaSmtpPort           int64  `json:"alerta_smtp_port"`
+		AlertaSmtpUsuario        string `json:"alerta_smtp_usuario"`
+		AlertaSmtpSenha          string `json:"alerta_smtp_senha"`
+		AlertaSmtpCriptografia   string `json:"alerta_smtp_criptografia"`
+		AlertaSmtpRemetenteEmail string `json:"alerta_smtp_remetente_email"`
+		AlertaSmtpRemetenteNome  string `json:"alerta_smtp_remetente_nome"`
 	}
 	if err := r.BindInto(&input); err != nil {
 		r.Session().Flash("erro", "Dados inválidos para configuração de alertas.")
@@ -133,15 +143,36 @@ func UpdateConfig(r *web.Request) *web.Response {
 		jFim = "20:00"
 	}
 
+	smtpPort := input.AlertaSmtpPort
+	if smtpPort <= 0 || smtpPort > 65535 {
+		smtpPort = 587
+	}
+
 	cliente.AlertaEmailAtivo = input.AlertaEmailAtivo
 	cliente.AlertaEmailDestino = dest
 	cliente.AlertaJanelaInicio = jIni
 	cliente.AlertaJanelaFim = jFim
+	cliente.AlertaSmtpProprio = input.AlertaSmtpProprio
+	cliente.AlertaSmtpHost = strings.TrimSpace(input.AlertaSmtpHost)
+	cliente.AlertaSmtpPort = smtpPort
+	cliente.AlertaSmtpUsuario = strings.TrimSpace(input.AlertaSmtpUsuario)
+	cliente.AlertaSmtpCriptografia = actions.NormalizarCriptografiaSMTP(input.AlertaSmtpCriptografia)
+	cliente.AlertaSmtpRemetenteEmail = strings.TrimSpace(input.AlertaSmtpRemetenteEmail)
+	cliente.AlertaSmtpRemetenteNome = strings.TrimSpace(input.AlertaSmtpRemetenteNome)
+
+	if strings.TrimSpace(input.AlertaSmtpSenha) != "" {
+		cifrada, err := vault.CifrarTexto(r, input.AlertaSmtpSenha)
+		if err != nil {
+			return web.Fail(err)
+		}
+		cliente.AlertaSmtpSenhaCifrada = cifrada
+	}
+
 	if err := model.Save(r, &cliente); err != nil {
 		return web.Fail(err)
 	}
 
-	r.Session().Flash("toast", "Preferências de alertas por e-mail atualizadas.")
+	r.Session().Flash("toast", "Preferências de alertas e SMTP atualizadas.")
 	return web.RedirectRoute("portal.alertas.index")
 }
 
@@ -207,5 +238,36 @@ func ProcessarAgora(r *web.Request) *web.Response {
 
 	proc, env, fal := actions.ProcessarFilaAlertasEmail(r, 100)
 	r.Session().Flash("toast", fmt.Sprintf("Fila processada: %d item(ns) avaliado(s), %d enviado(s), %d falha(s).", proc, env, fal))
+	return web.RedirectRoute("portal.alertas.index")
+}
+
+func DispararManual(r *web.Request) *web.Response {
+	cliente, fail := resolveClienteAlertas(r)
+	if fail != nil {
+		return fail
+	}
+
+	procID, err := strconv.ParseInt(r.PathValue("processo"), 10, 64)
+	if err != nil || procID <= 0 {
+		return web.Abort(http.StatusNotFound)
+	}
+
+	var input struct {
+		EnviarAdvogado bool   `json:"enviar_advogado"`
+		EnviarCliente  bool   `json:"enviar_cliente"`
+		Mensagem       string `json:"mensagem"`
+	}
+	if err := r.BindInto(&input); err != nil {
+		r.Session().Flash("erro", "Dados inválidos para disparo manual.")
+		return web.RedirectRoute("portal.alertas.index")
+	}
+
+	enviados, err := actions.DispararAlertaManual(r, cliente, procID, input.EnviarAdvogado, input.EnviarCliente, input.Mensagem)
+	if err != nil {
+		r.Session().Flash("erro", "Falha ao disparar alerta manual: "+err.Error())
+		return web.RedirectRoute("portal.alertas.index")
+	}
+
+	r.Session().Flash("toast", fmt.Sprintf("Alerta manual enviado com sucesso para %d destinatário(s).", enviados))
 	return web.RedirectRoute("portal.alertas.index")
 }

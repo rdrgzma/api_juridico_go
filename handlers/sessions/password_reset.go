@@ -69,7 +69,7 @@ func SendResetLink(r *web.Request) *web.Response {
 		_, _ = db.Exec(r, "INSERT INTO password_reset_tokens (email, token, created_at) VALUES (?, ?, ?)", user.Email, tokenHash, now)
 
 		resetURL := fmt.Sprintf("%s/reset-password?token=%s&email=%s", r.Root(), plainToken, user.Email)
-		_ = mail.Send(r, mail.Message{
+		_ = actions.EnviarEmailSistema(r, mail.Message{
 			To:      []mail.Address{{Email: user.Email, Name: user.Name}},
 			Subject: "Redefinição de Senha — Robô Jurídico",
 			Text:    fmt.Sprintf("Olá %s,\n\nAcesse o link abaixo para redefinir sua senha (válido por 60 minutos):\n%s\n", user.Name, resetURL),

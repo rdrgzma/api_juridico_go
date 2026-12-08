@@ -52,6 +52,14 @@ type Cliente struct {
 	AlertaEmailDestino            string                 `json:"alerta_email_destino" db:"alerta_email_destino"`
 	AlertaJanelaInicio            string                 `json:"alerta_janela_inicio" db:"alerta_janela_inicio"`
 	AlertaJanelaFim               string                 `json:"alerta_janela_fim" db:"alerta_janela_fim"`
+	AlertaSmtpProprio             bool                   `json:"alerta_smtp_proprio" db:"alerta_smtp_proprio"`
+	AlertaSmtpHost                string                 `json:"alerta_smtp_host" db:"alerta_smtp_host"`
+	AlertaSmtpPort                int64                  `json:"alerta_smtp_port" db:"alerta_smtp_port"`
+	AlertaSmtpUsuario             string                 `json:"alerta_smtp_usuario" db:"alerta_smtp_usuario"`
+	AlertaSmtpSenhaCifrada        string                 `json:"-" db:"alerta_smtp_senha_cifrada"`
+	AlertaSmtpCriptografia        string                 `json:"alerta_smtp_criptografia" db:"alerta_smtp_criptografia"`
+	AlertaSmtpRemetenteEmail      string                 `json:"alerta_smtp_remetente_email" db:"alerta_smtp_remetente_email"`
+	AlertaSmtpRemetenteNome       string                 `json:"alerta_smtp_remetente_nome" db:"alerta_smtp_remetente_nome"`
 	WhitelabelNome                string                 `json:"whitelabel_nome" db:",default"`
 	WhitelabelCabecalho           string                 `json:"whitelabel_cabecalho" db:",default"`
 	WhitelabelLogoURL             string                 `json:"whitelabel_logo_url" db:",default"`

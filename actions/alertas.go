@@ -179,9 +179,7 @@ func EnfileirarAlertasDeMovimentacoes(ctx context.Context, proc *models.Processo
 // ProcessarFilaAlertasEmail agrupa alertas pendentes vencidos por processo/destinatário
 // para enviar 1 único e-mail consolidado White-label em vez de vários e-mails picados.
 func ProcessarFilaAlertasEmail(ctx context.Context, limite int) (processados int, enviados int, falhos int) {
-	return ProcessarFilaAlertasEmailComSender(ctx, limite, func(c context.Context, m mail.Message) error {
-		return mail.Send(c, m)
-	})
+	return ProcessarFilaAlertasEmailComSender(ctx, limite, nil)
 }
 
 func ProcessarFilaAlertasEmailComSender(
@@ -244,12 +242,18 @@ func ProcessarFilaAlertasEmailComSender(
 
 		assunto, corpoHTML, corpoTexto := renderEmailAlertaConsolidado(cli, proc, lote)
 		destNome := lote[0].DestinatarioNome
-		errSend := sender(ctx, mail.Message{
+		msg := mail.Message{
 			To:      []mail.Address{{Email: k.contato, Name: destNome}},
 			Subject: assunto,
 			HTML:    corpoHTML,
 			Text:    corpoTexto,
-		})
+		}
+		var errSend error
+		if sender != nil {
+			errSend = sender(ctx, msg)
+		} else {
+			errSend = EnviarEmailClienteOuSistema(ctx, cli, msg)
+		}
 		if errSend != nil {
 			falhos += len(lote)
 			reagendarOuFalharGrupoAlerta(ctx, lote, errSend.Error(), nowUTC)
@@ -319,12 +323,162 @@ func EnviarEmailTesteAlerta(ctx context.Context, cli models.Cliente, destinoEmai
 		},
 	}
 	assunto, corpoHTML, corpoTexto := renderEmailAlertaConsolidado(cli, procExemplo, loteExemplo)
-	return mail.Send(ctx, mail.Message{
+	return EnviarEmailClienteOuSistema(ctx, cli, mail.Message{
 		To:      []mail.Address{{Email: destino, Name: cli.Nome}},
 		Subject: "[Teste] " + assunto,
 		HTML:    corpoHTML,
 		Text:    corpoTexto,
 	})
+}
+
+// DispararAlertaManual permite que o usuário dispare imediatamente um alerta por e-mail
+// sobre um processo da sua carteira (para advogado, cliente final ou ambos), registrando no histórico.
+func DispararAlertaManual(
+	ctx context.Context,
+	cli models.Cliente,
+	procID int64,
+	enviarAdvogado bool,
+	enviarCliente bool,
+	mensagemCustom string,
+) (int, error) {
+	return DispararAlertaManualComSender(ctx, cli, procID, enviarAdvogado, enviarCliente, mensagemCustom, nil)
+}
+
+func DispararAlertaManualComSender(
+	ctx context.Context,
+	cli models.Cliente,
+	procID int64,
+	enviarAdvogado bool,
+	enviarCliente bool,
+	mensagemCustom string,
+	sender func(context.Context, mail.Message) error,
+) (int, error) {
+	if !cli.Ativo || !cli.AlertasHabilitados {
+		return 0, fmt.Errorf("o módulo de alertas não está habilitado para esta conta")
+	}
+	if !enviarAdvogado && !enviarCliente {
+		return 0, fmt.Errorf("selecione ao menos um destinatário (Advogado ou Cliente Final)")
+	}
+
+	proc, err := model.Find[models.ProcessoJuridico](ctx, procID)
+	if err != nil || proc.ClienteID != cli.ID {
+		return 0, fmt.Errorf("processo não encontrado na carteira do cliente")
+	}
+
+	type dest struct {
+		tipo  string
+		nome  string
+		email string
+	}
+	var alvos []dest
+
+	if enviarAdvogado {
+		em := strings.TrimSpace(cli.AlertaEmailDestino)
+		if em == "" {
+			em = strings.TrimSpace(cli.Email)
+		}
+		if strings.Contains(em, "@") {
+			nome := strings.TrimSpace(cli.WhitelabelNome)
+			if nome == "" {
+				nome = strings.TrimSpace(cli.Nome)
+			}
+			alvos = append(alvos, dest{tipo: "advogado", nome: nome, email: em})
+		}
+	}
+	if enviarCliente {
+		if proc.ClienteAdvogadoID == nil || *proc.ClienteAdvogadoID <= 0 {
+			return 0, fmt.Errorf("este processo não possui cliente final vinculado com e-mail")
+		}
+		ca, errCA := model.Find[models.ClienteAdvogado](ctx, *proc.ClienteAdvogadoID)
+		if errCA != nil || !strings.Contains(strings.TrimSpace(ca.Email), "@") {
+			return 0, fmt.Errorf("o cliente final vinculado não possui um endereço de e-mail válido")
+		}
+		alvos = append(alvos, dest{tipo: "cliente", nome: strings.TrimSpace(ca.Nome), email: strings.TrimSpace(ca.Email)})
+	}
+	if len(alvos) == 0 {
+		return 0, fmt.Errorf("nenhum endereço de e-mail válido encontrado para os destinatários selecionados")
+	}
+
+	// Busca últimas 3 movimentações para compor o resumo caso não haja apenas mensagem custom
+	ultimas, _ := model.Query[models.ProcessoMovimentacao]().
+		WhereEq("processo_juridico_id", proc.ID).
+		OrderByDesc("id").
+		Limit(3).
+		Get(ctx)
+
+	nowUTC := time.Now().UTC()
+	var itens []FilaAlertaProcesso
+	msgTrim := strings.TrimSpace(mensagemCustom)
+	if msgTrim != "" {
+		itens = append(itens, FilaAlertaProcesso{
+			DataMovimentacao: nowUTC.Format("02/01/2006 15:04"),
+			Resumo:           msgTrim,
+		})
+	}
+	for _, m := range ultimas {
+		res := strings.TrimSpace(m.Descricao)
+		if comp := strings.TrimSpace(m.Complemento); comp != "" {
+			res += " — " + comp
+		}
+		itens = append(itens, FilaAlertaProcesso{
+			DataMovimentacao: m.DataFormatada,
+			Resumo:           res,
+		})
+	}
+	if len(itens) == 0 {
+		itens = append(itens, FilaAlertaProcesso{
+			DataMovimentacao: nowUTC.Format("02/01/2006 15:04"),
+			Resumo:           "Atualização manual registrada pelo escritório para acompanhamento do processo.",
+		})
+	}
+
+	enviados := 0
+	for idx, a := range alvos {
+		loteDest := make([]FilaAlertaProcesso, len(itens))
+		copy(loteDest, itens)
+		loteDest[0].DestinatarioTipo = a.tipo
+		loteDest[0].DestinatarioNome = a.nome
+		loteDest[0].DestinatarioContato = a.email
+
+		assunto, corpoHTML, corpoTexto := renderEmailAlertaConsolidado(cli, proc, loteDest)
+		msg := mail.Message{
+			To:      []mail.Address{{Email: a.email, Name: a.nome}},
+			Subject: assunto,
+			HTML:    corpoHTML,
+			Text:    corpoTexto,
+		}
+		var errSend error
+		if sender != nil {
+			errSend = sender(ctx, msg)
+		} else {
+			errSend = EnviarEmailClienteOuSistema(ctx, cli, msg)
+		}
+
+		resumoAudit := itens[0].Resumo
+		if len(resumoAudit) > 360 {
+			resumoAudit = resumoAudit[:360] + "..."
+		}
+		movSyntheticID := -(nowUTC.UnixNano() + int64(idx+1))
+		if errSend != nil {
+			_, _ = db.Exec(ctx, `
+				INSERT INTO fila_alertas_processos
+					(cliente_id, processo_juridico_id, canal, destinatario_tipo, destinatario_nome, destinatario_contato,
+					 movimentacao_id, resumo, data_movimentacao, status, tentativas, agendado_para, erro_msg, created_at, updated_at)
+				VALUES (?, ?, 'email', ?, ?, ?, ?, ?, ?, 'falhou', 1, ?, ?, ?, ?)
+			`, cli.ID, proc.ID, a.tipo, a.nome, a.email, movSyntheticID, "[Manual] "+resumoAudit, itens[0].DataMovimentacao, nowUTC, errSend.Error(), nowUTC, nowUTC)
+			return enviados, errSend
+		}
+
+		_, _ = db.Exec(ctx, `
+			INSERT INTO fila_alertas_processos
+				(cliente_id, processo_juridico_id, canal, destinatario_tipo, destinatario_nome, destinatario_contato,
+				 movimentacao_id, resumo, data_movimentacao, status, tentativas, agendado_para, enviado_em, created_at, updated_at)
+			VALUES (?, ?, 'email', ?, ?, ?, ?, ?, ?, 'enviado', 1, ?, ?, ?, ?)
+		`, cli.ID, proc.ID, a.tipo, a.nome, a.email, movSyntheticID, "[Manual] "+resumoAudit, itens[0].DataMovimentacao, nowUTC, nowUTC, nowUTC, nowUTC)
+		enviados++
+	}
+
+	return enviados, nil
 }
 
 const tplEmailAlertaHTML = `<!DOCTYPE html>

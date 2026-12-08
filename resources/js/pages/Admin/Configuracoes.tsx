@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { useEffect, useState, type FormEvent } from 'react';
 import AdminLayout from '../../layouts/AdminLayout';
 
@@ -8,6 +8,13 @@ interface ConfigSistema {
     formato_hora: string;
     exibir_sigla_fuso: boolean;
     offset_minutos_ajuste: number;
+    smtp_ativo?: boolean;
+    smtp_host?: string;
+    smtp_port?: number;
+    smtp_usuario?: string;
+    smtp_criptografia?: string;
+    smtp_remetente_email?: string;
+    smtp_remetente_nome?: string;
 }
 
 interface TimezoneOption {
@@ -17,6 +24,7 @@ interface TimezoneOption {
 
 interface Props {
     config: ConfigSistema;
+    temSmtpSenha?: boolean;
     timezones: TimezoneOption[];
     previewAgora: string;
     horaServidor: string;
@@ -72,7 +80,7 @@ function formatClientPreview(
     }
 }
 
-export default function Configuracoes({ config, timezones, previewAgora }: Props) {
+export default function Configuracoes({ config, temSmtpSenha = false, timezones, previewAgora }: Props) {
     const form = useForm<ConfigSistema>({
         timezone: config?.timezone || 'America/Sao_Paulo',
         formato_data: config?.formato_data || '02/01/2006',
@@ -80,6 +88,19 @@ export default function Configuracoes({ config, timezones, previewAgora }: Props
         exibir_sigla_fuso: config?.exibir_sigla_fuso ?? true,
         offset_minutos_ajuste: config?.offset_minutos_ajuste ?? 0,
     });
+
+    const smtpForm = useForm({
+        smtp_ativo: Boolean(config?.smtp_ativo),
+        smtp_host: config?.smtp_host || '',
+        smtp_port: config?.smtp_port || 587,
+        smtp_usuario: config?.smtp_usuario || '',
+        smtp_senha: '',
+        smtp_criptografia: config?.smtp_criptografia || 'starttls',
+        smtp_remetente_email: config?.smtp_remetente_email || '',
+        smtp_remetente_nome: config?.smtp_remetente_nome || 'Robô Jurídico',
+    });
+    const [emailTeste, setEmailTeste] = useState('');
+    const [testandoSmtp, setTestandoSmtp] = useState(false);
 
     const [agora, setAgora] = useState<Date>(() => new Date());
 
@@ -91,6 +112,26 @@ export default function Configuracoes({ config, timezones, previewAgora }: Props
     function handleSave(e: FormEvent) {
         e.preventDefault();
         form.put('/admin/configuracoes');
+    }
+
+    function handleSaveSMTP(e: FormEvent) {
+        e.preventDefault();
+        smtpForm.put('/admin/configuracoes/smtp', {
+            preserveScroll: true,
+            onSuccess: () => smtpForm.setData('smtp_senha', ''),
+        });
+    }
+
+    function handleTestSMTP() {
+        setTestandoSmtp(true);
+        router.post(
+            '/admin/configuracoes/testar-smtp',
+            { email_destino: emailTeste },
+            {
+                preserveScroll: true,
+                onFinish: () => setTestandoSmtp(false),
+            },
+        );
     }
 
     const previewVivo = formatClientPreview(
@@ -245,6 +286,144 @@ export default function Configuracoes({ config, timezones, previewAgora }: Props
                                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
                             )}
                             <span>{form.processing ? 'Salvando ajustes...' : 'Salvar Ajustes de Data e Hora'}</span>
+                        </button>
+                    </div>
+                </form>
+
+                {/* Servidor SMTP Global do Sistema */}
+                <form
+                    onSubmit={handleSaveSMTP}
+                    className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                        <div>
+                            <h2 className="text-sm font-semibold text-slate-900">
+                                E-mail / SMTP Padrão do Sistema
+                            </h2>
+                            <p className="text-xs text-slate-500">
+                                Usado em e-mails do sistema (recuperação de senha) e como padrão para alertas de
+                                clientes que não configurarem SMTP próprio. Senha cifrada em AES-256-GCM.
+                            </p>
+                        </div>
+                        <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900">
+                            <input
+                                type="checkbox"
+                                checked={smtpForm.data.smtp_ativo}
+                                onChange={(e) => smtpForm.setData('smtp_ativo', e.target.checked)}
+                                className="rounded border-slate-300"
+                            />
+                            SMTP Global Ativo
+                        </label>
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-4">
+                        <div className="md:col-span-2">
+                            <label className="block text-xs font-medium text-slate-700">Servidor SMTP (Host)</label>
+                            <input
+                                type="text"
+                                value={smtpForm.data.smtp_host}
+                                onChange={(e) => smtpForm.setData('smtp_host', e.target.value)}
+                                placeholder="smtp.resend.com ou smtp.office365.com"
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-700">Porta</label>
+                            <input
+                                type="number"
+                                value={smtpForm.data.smtp_port}
+                                onChange={(e) => smtpForm.setData('smtp_port', Number(e.target.value) || 587)}
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-700">Criptografia</label>
+                            <select
+                                value={smtpForm.data.smtp_criptografia}
+                                onChange={(e) => smtpForm.setData('smtp_criptografia', e.target.value)}
+                                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                            >
+                                <option value="starttls">STARTTLS (587)</option>
+                                <option value="tls">SSL / TLS Direto (465)</option>
+                                <option value="none">Sem TLS (Relay Interno)</option>
+                            </select>
+                        </div>
+
+                        <div className="md:col-span-2">
+                            <label className="block text-xs font-medium text-slate-700">Usuário / Login SMTP</label>
+                            <input
+                                type="text"
+                                value={smtpForm.data.smtp_usuario}
+                                onChange={(e) => smtpForm.setData('smtp_usuario', e.target.value)}
+                                placeholder="resend ou usuario@dominio.com.br"
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                        </div>
+                        <div className="md:col-span-2">
+                            <label className="block text-xs font-medium text-slate-700">
+                                Senha / API Key SMTP{' '}
+                                {temSmtpSenha && (
+                                    <span className="font-normal text-emerald-700">(salva no cofre)</span>
+                                )}
+                            </label>
+                            <input
+                                type="password"
+                                value={smtpForm.data.smtp_senha}
+                                onChange={(e) => smtpForm.setData('smtp_senha', e.target.value)}
+                                placeholder={
+                                    temSmtpSenha ? 'Deixe vazio para manter a senha atual' : 'Digite a senha SMTP'
+                                }
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                        </div>
+
+                        <div className="md:col-span-2">
+                            <label className="block text-xs font-medium text-slate-700">E-mail do Remetente</label>
+                            <input
+                                type="email"
+                                value={smtpForm.data.smtp_remetente_email}
+                                onChange={(e) => smtpForm.setData('smtp_remetente_email', e.target.value)}
+                                placeholder="alertas@seudominio.com.br"
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                        </div>
+                        <div className="md:col-span-2">
+                            <label className="block text-xs font-medium text-slate-700">Nome do Remetente</label>
+                            <input
+                                type="text"
+                                value={smtpForm.data.smtp_remetente_nome}
+                                onChange={(e) => smtpForm.setData('smtp_remetente_nome', e.target.value)}
+                                placeholder="Robô Jurídico"
+                                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <input
+                                type="email"
+                                value={emailTeste}
+                                onChange={(e) => setEmailTeste(e.target.value)}
+                                placeholder="E-mail para teste (opcional)"
+                                className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                            />
+                            <button
+                                type="button"
+                                disabled={testandoSmtp}
+                                onClick={handleTestSMTP}
+                                className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                            >
+                                {testandoSmtp ? 'Enviando teste...' : 'Testar SMTP do Sistema'}
+                            </button>
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={smtpForm.processing}
+                            className="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                        >
+                            {smtpForm.processing ? 'Salvando SMTP...' : 'Salvar SMTP do Sistema'}
                         </button>
                     </div>
                 </form>

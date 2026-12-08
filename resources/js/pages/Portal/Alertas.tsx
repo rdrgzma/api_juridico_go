@@ -10,6 +10,13 @@ interface ClienteAlertaCfg {
     alerta_email_destino: string;
     alerta_janela_inicio: string;
     alerta_janela_fim: string;
+    alerta_smtp_proprio?: boolean;
+    alerta_smtp_host?: string;
+    alerta_smtp_port?: number;
+    alerta_smtp_usuario?: string;
+    alerta_smtp_criptografia?: string;
+    alerta_smtp_remetente_email?: string;
+    alerta_smtp_remetente_nome?: string;
 }
 
 interface ProcessoAlertaItem {
@@ -41,25 +48,48 @@ interface AlertaHistoricoItem {
 
 interface Props {
     cliente: ClienteAlertaCfg;
+    temSmtpSenha?: boolean;
     processos: ProcessoAlertaItem[];
     historico: AlertaHistoricoItem[];
 }
 
-export default function Alertas({ cliente, processos = [], historico = [] }: Props) {
+export default function Alertas({
+    cliente,
+    temSmtpSenha = false,
+    processos = [],
+    historico = [],
+}: Props) {
     const [salvandoProcId, setSalvandoProcId] = useState<number | null>(null);
     const [processandoFila, setProcessandoFila] = useState(false);
     const [testandoEmail, setTestandoEmail] = useState(false);
+
+    const [modalManualProc, setModalManualProc] = useState<ProcessoAlertaItem | null>(null);
+    const [manualAdv, setManualAdv] = useState(true);
+    const [manualCli, setManualCli] = useState(false);
+    const [manualMsg, setManualMsg] = useState('');
+    const [enviandoManual, setEnviandoManual] = useState(false);
 
     const form = useForm({
         alerta_email_ativo: Boolean(cliente?.alerta_email_ativo ?? true),
         alerta_email_destino: cliente?.alerta_email_destino || '',
         alerta_janela_inicio: cliente?.alerta_janela_inicio || '08:00',
         alerta_janela_fim: cliente?.alerta_janela_fim || '20:00',
+        alerta_smtp_proprio: Boolean(cliente?.alerta_smtp_proprio),
+        alerta_smtp_host: cliente?.alerta_smtp_host || '',
+        alerta_smtp_port: cliente?.alerta_smtp_port || 587,
+        alerta_smtp_usuario: cliente?.alerta_smtp_usuario || '',
+        alerta_smtp_senha: '',
+        alerta_smtp_criptografia: cliente?.alerta_smtp_criptografia || 'starttls',
+        alerta_smtp_remetente_email: cliente?.alerta_smtp_remetente_email || '',
+        alerta_smtp_remetente_nome: cliente?.alerta_smtp_remetente_nome || '',
     });
 
     function handleSaveConfig(e: FormEvent) {
         e.preventDefault();
-        form.put('/portal/alertas/config', { preserveScroll: true });
+        form.put('/portal/alertas/config', {
+            preserveScroll: true,
+            onSuccess: () => form.setData('alerta_smtp_senha', ''),
+        });
     }
 
     function toggleProcesso(p: ProcessoAlertaItem, field: 'notificar_advogado' | 'notificar_cliente') {
@@ -75,6 +105,32 @@ export default function Alertas({ cliente, processos = [], historico = [] }: Pro
             {
                 preserveScroll: true,
                 onFinish: () => setSalvandoProcId(null),
+            },
+        );
+    }
+
+    function abrirModalManual(p: ProcessoAlertaItem) {
+        setModalManualProc(p);
+        setManualAdv(true);
+        setManualCli(Boolean(p.cliente_adv_email && p.notificar_cliente));
+        setManualMsg('');
+    }
+
+    function handleDispararManual(e: FormEvent) {
+        e.preventDefault();
+        if (!modalManualProc) return;
+        setEnviandoManual(true);
+        router.post(
+            `/portal/alertas/processos/${modalManualProc.id}/disparar`,
+            {
+                enviar_advogado: manualAdv,
+                enviar_cliente: manualCli,
+                mensagem: manualMsg,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setModalManualProc(null),
+                onFinish: () => setEnviandoManual(false),
             },
         );
     }
@@ -111,21 +167,21 @@ export default function Alertas({ cliente, processos = [], historico = [] }: Pro
 
             <PortalLayout
                 title="Alertas de Andamento Processual"
-                subtitle="Notificações automáticas e consolidadas por e-mail White-label para o advogado e clientes finais a cada nova movimentação capturada."
+                subtitle="Disparo automático na sincronização ou manual a qualquer momento, usando o e-mail do sistema ou o SMTP próprio do seu escritório."
             >
                 <div className="space-y-6">
-                    {/* Configurações Globais da Conta */}
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                        {/* Configurações Globais + SMTP Próprio */}
                         <form
                             onSubmit={handleSaveConfig}
                             className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5"
                         >
                             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                                 <h2 className="text-sm font-semibold text-slate-900">
-                                    Canal E-mail &amp; Janela de Envio
+                                    Canal E-mail, Janela &amp; SMTP
                                 </h2>
                                 <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                                    Fase 1 · E-mail Ativo
+                                    Automático + Manual
                                 </span>
                             </div>
 
@@ -179,10 +235,117 @@ export default function Alertas({ cliente, processos = [], historico = [] }: Pro
                                     />
                                 </div>
                             </div>
-                            <p className="text-[11px] text-slate-500">
-                                Movimentações capturadas de madrugada (ex: sincronização às 03:30) aguardam até o
-                                início desta janela para disparar em 1 único e-mail consolidado por processo.
-                            </p>
+
+                            {/* SMTP Próprio do Escritório */}
+                            <div className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5">
+                                <label className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.alerta_smtp_proprio}
+                                        onChange={(e) => form.setData('alerta_smtp_proprio', e.target.checked)}
+                                        className="rounded border-slate-300"
+                                    />
+                                    Usar servidor SMTP próprio do escritório (senão usa o SMTP padrão do sistema)
+                                </label>
+
+                                {form.data.alerta_smtp_proprio && (
+                                    <div className="grid grid-cols-2 gap-2.5 pt-1">
+                                        <div className="col-span-2">
+                                            <label className="block text-[11px] font-medium text-slate-700">
+                                                Host SMTP
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={form.data.alerta_smtp_host}
+                                                onChange={(e) => form.setData('alerta_smtp_host', e.target.value)}
+                                                placeholder="smtp.seuescritorio.com.br"
+                                                className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-medium text-slate-700">
+                                                Porta
+                                            </label>
+                                            <input
+                                                type="number"
+                                                value={form.data.alerta_smtp_port}
+                                                onChange={(e) =>
+                                                    form.setData('alerta_smtp_port', Number(e.target.value) || 587)
+                                                }
+                                                className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-medium text-slate-700">
+                                                Criptografia
+                                            </label>
+                                            <select
+                                                value={form.data.alerta_smtp_criptografia}
+                                                onChange={(e) =>
+                                                    form.setData('alerta_smtp_criptografia', e.target.value)
+                                                }
+                                                className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                            >
+                                                <option value="starttls">STARTTLS (587)</option>
+                                                <option value="tls">SSL / TLS (465)</option>
+                                                <option value="none">Sem TLS</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-medium text-slate-700">
+                                                Usuário SMTP
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={form.data.alerta_smtp_usuario}
+                                                onChange={(e) => form.setData('alerta_smtp_usuario', e.target.value)}
+                                                className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-medium text-slate-700">
+                                                Senha SMTP{' '}
+                                                {temSmtpSenha && (
+                                                    <span className="text-emerald-700">(salva)</span>
+                                                )}
+                                            </label>
+                                            <input
+                                                type="password"
+                                                value={form.data.alerta_smtp_senha}
+                                                onChange={(e) => form.setData('alerta_smtp_senha', e.target.value)}
+                                                placeholder={temSmtpSenha ? 'Manter atual' : 'Senha SMTP'}
+                                                className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-medium text-slate-700">
+                                                E-mail Remetente
+                                            </label>
+                                            <input
+                                                type="email"
+                                                value={form.data.alerta_smtp_remetente_email}
+                                                onChange={(e) =>
+                                                    form.setData('alerta_smtp_remetente_email', e.target.value)
+                                                }
+                                                className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-medium text-slate-700">
+                                                Nome Remetente
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={form.data.alerta_smtp_remetente_nome}
+                                                onChange={(e) =>
+                                                    form.setData('alerta_smtp_remetente_nome', e.target.value)
+                                                }
+                                                className="mt-0.5 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
 
                             <div className="flex flex-wrap gap-2 pt-1">
                                 <button
@@ -203,15 +366,16 @@ export default function Alertas({ cliente, processos = [], historico = [] }: Pro
                             </div>
                         </form>
 
-                        {/* Preferências por Processo da Carteira */}
+                        {/* Regras Automáticas + Disparo Manual por Processo */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-7">
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                                 <div>
                                     <h2 className="text-sm font-semibold text-slate-900">
-                                        Regras por Processo na Carteira ({processos.length})
+                                        Processos Monitorados ({processos.length})
                                     </h2>
                                     <p className="text-xs text-slate-500">
-                                        Escolha quais processos notificam apenas o advogado ou também o cliente final.
+                                        Configure o envio automático ou clique em <strong>Disparar Alerta</strong>{' '}
+                                        para notificar manualmente agora.
                                     </p>
                                 </div>
                                 <Link
@@ -227,7 +391,7 @@ export default function Alertas({ cliente, processos = [], historico = [] }: Pro
                                     Nenhum processo cadastrado na carteira ainda.
                                 </div>
                             ) : (
-                                <div className="mt-4 max-h-[340px] divide-y divide-slate-100 overflow-y-auto">
+                                <div className="mt-4 max-h-[420px] divide-y divide-slate-100 overflow-y-auto">
                                     {processos.map((p) => (
                                         <div
                                             key={p.id}
@@ -255,7 +419,7 @@ export default function Alertas({ cliente, processos = [], historico = [] }: Pro
                                                 </p>
                                             </div>
 
-                                            <div className="flex items-center gap-3">
+                                            <div className="flex flex-wrap items-center gap-3">
                                                 <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-700">
                                                     <input
                                                         type="checkbox"
@@ -287,6 +451,13 @@ export default function Alertas({ cliente, processos = [], historico = [] }: Pro
                                                     />
                                                     Cliente Final
                                                 </label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => abrirModalManual(p)}
+                                                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                                >
+                                                    Disparar Alerta
+                                                </button>
                                             </div>
                                         </div>
                                     ))}
@@ -320,8 +491,7 @@ export default function Alertas({ cliente, processos = [], historico = [] }: Pro
 
                         {historico.length === 0 ? (
                             <p className="py-8 text-center text-xs text-slate-500">
-                                Os alertas aparecerão aqui automaticamente assim que novas movimentações forem
-                                capturadas na sincronização dos processos monitorados.
+                                Os alertas automáticos ou manuais aparecerão aqui assim que forem registrados.
                             </p>
                         ) : (
                             <div className="mt-4 overflow-x-auto">
@@ -386,6 +556,96 @@ export default function Alertas({ cliente, processos = [], historico = [] }: Pro
                         )}
                     </div>
                 </div>
+
+                {/* Modal de Disparo Manual Imediato */}
+                {modalManualProc && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+                        <form
+                            onSubmit={handleDispararManual}
+                            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+                        >
+                            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                                <div>
+                                    <h3 className="text-sm font-bold text-slate-900">
+                                        Disparar Alerta Manual Agora
+                                    </h3>
+                                    <p className="mt-0.5 font-mono text-xs text-slate-500">
+                                        {modalManualProc.numero_cnj}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setModalManualProc(null)}
+                                    className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+
+                            <div className="space-y-2 text-xs">
+                                <label className="flex items-center gap-2 rounded-xl border border-slate-200 p-2.5 font-medium text-slate-800">
+                                    <input
+                                        type="checkbox"
+                                        checked={manualAdv}
+                                        onChange={(e) => setManualAdv(e.target.checked)}
+                                        className="rounded border-slate-300"
+                                    />
+                                    Enviar para Advogado ({form.data.alerta_email_destino || cliente.email})
+                                </label>
+                                <label
+                                    className={`flex items-center gap-2 rounded-xl border border-slate-200 p-2.5 font-medium ${
+                                        modalManualProc.cliente_adv_email
+                                            ? 'text-slate-800'
+                                            : 'bg-slate-50 text-slate-400'
+                                    }`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        disabled={!modalManualProc.cliente_adv_email}
+                                        checked={manualCli}
+                                        onChange={(e) => setManualCli(e.target.checked)}
+                                        className="rounded border-slate-300"
+                                    />
+                                    Enviar para Cliente Final (
+                                    {modalManualProc.cliente_adv_email || 'sem e-mail vinculado'})
+                                </label>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700">
+                                    Mensagem complementar (opcional)
+                                </label>
+                                <textarea
+                                    rows={3}
+                                    value={manualMsg}
+                                    onChange={(e) => setManualMsg(e.target.value)}
+                                    placeholder="Ex.: Processo concluído para sentença. Favor acompanhar os próximos passos."
+                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                                />
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                    Inclui automaticamente os últimos andamentos registrados do processo.
+                                </p>
+                            </div>
+
+                            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setModalManualProc(null)}
+                                    className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={enviandoManual || (!manualAdv && !manualCli)}
+                                    className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                                >
+                                    {enviandoManual ? 'Enviando...' : 'Enviar Alerta Agora'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                )}
             </PortalLayout>
         </>
     );

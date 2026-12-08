@@ -36,4 +36,5 @@ var All = []db.Migration{
 	{Name: "2026_12_07_000028_create_credenciais_tribunais", Run: createCredenciaisTribunais},
 	{Name: "2026_12_07_000029_add_mni_flag", Run: addMNIFlag},
 	{Name: "2026_12_07_000030_create_alertas_processuais", Run: createAlertasProcessuais},
+	{Name: "2026_12_07_000031_add_smtp_config_sistema_e_clientes", Run: addSmtpConfigSistemaEClientes},
 }
