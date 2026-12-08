@@ -1,7 +1,12 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import FichaProcesso, {
+    isAudienciaAto,
+    type FichaMovimentacao,
+    type FichaProcessoDados,
+    type FichaRastreabilidade,
+} from '../../components/FichaProcesso';
 import TabbedModal from '../../components/TabbedModal';
-import TableToolbar, { matchesSearch } from '../../components/TableToolbar';
 import PortalLayout from '../../layouts/PortalLayout';
 import { formatBRL, formatDateBR } from '../../lib/csrf';
 
@@ -107,6 +112,8 @@ interface Props {
     movimentacoes: MovimentacaoRow[];
     comentarios: ComentarioRow[];
     clientesOpts: ClienteOpt[];
+    fichaProcesso?: FichaProcessoDados;
+    rastreabilidade?: FichaRastreabilidade;
     permiteAgenda: boolean;
     permiteGED?: boolean;
     documentosGed?: GedDocMini[];
@@ -115,16 +122,8 @@ interface Props {
     permiteRelatorios?: boolean;
 }
 
-function isAudiencia(m: MovimentacaoRow): boolean {
-    const text = `${m.tipo} ${m.descricao} ${m.complemento}`
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase();
-    return /(audiencia|conciliacao|instrucao|julgamento|sessao|pericia)/.test(text);
-}
-
-function extractDateTime(m: MovimentacaoRow): string {
-    const full = `${m.complemento} ${m.descricao} ${m.data_formatada}`;
+function extractDateTime(m: FichaMovimentacao): string {
+    const full = `${m.complemento ?? ''} ${m.descricao} ${m.data_formatada}`;
     const d = full.match(/(\d{2})\/(\d{2})\/(\d{4})/);
     const t = full.match(/(\d{2}):(\d{2})/);
     const now = new Date();
@@ -145,6 +144,8 @@ export default function ProcessoDetalhe({
     movimentacoes,
     comentarios,
     clientesOpts,
+    fichaProcesso,
+    rastreabilidade,
     permiteAgenda,
     permiteGED = false,
     documentosGed = [],
@@ -172,8 +173,6 @@ export default function ProcessoDetalhe({
     const [syncModo, setSyncModo] = useState<'completo' | 'rapido'>('completo');
     const [syncElapsed, setSyncElapsed] = useState(0);
     const [updatingCalcId, setUpdatingCalcId] = useState<number | null>(null);
-    const [searchMov, setSearchMov] = useState('');
-    const [onlyAudiencias, setOnlyAudiencias] = useState('');
     const [agendaModal, setAgendaModal] = useState<{
         titulo: string;
         tipo: string;
@@ -219,21 +218,37 @@ export default function ProcessoDetalhe({
         comentario: '',
     });
 
-    const filteredMovs = useMemo(
-        () =>
-            movimentacoes.filter((m) => {
-                if (onlyAudiencias === '1' && !isAudiencia(m)) return false;
-                if (onlyAudiencias === 'calculo' && m.tipo !== 'calculo') return false;
-                return matchesSearch(searchMov, [
-                    m.data_formatada,
-                    m.tipo,
-                    m.descricao,
-                    m.complemento,
-                    m.orgao,
-                ]);
-            }),
-        [movimentacoes, searchMov, onlyAudiencias],
-    );
+    const dadosFicha = useMemo<FichaProcessoDados>(() => {
+        if (fichaProcesso) {
+            return {
+                ...fichaProcesso,
+                movimentacoes: movimentacoes.map((m) => ({
+                    id: m.id,
+                    data_formatada: m.data_formatada,
+                    tipo: m.tipo,
+                    descricao: m.descricao,
+                    complemento: m.complemento,
+                    orgao: m.orgao,
+                    fonte: m.fonte,
+                })),
+            };
+        }
+        return {
+            numero: processo.numero_cnj,
+            titulo: processo.titulo,
+            tribunal: processo.tribunal,
+            polos: { ativo: [], passivo: [], terceiros: [] },
+            movimentacoes: movimentacoes.map((m) => ({
+                id: m.id,
+                data_formatada: m.data_formatada,
+                tipo: m.tipo,
+                descricao: m.descricao,
+                complemento: m.complemento,
+                orgao: m.orgao,
+                fonte: m.fonte,
+            })),
+        };
+    }, [fichaProcesso, processo, movimentacoes]);
 
     function handleSync(modo: 'completo' | 'rapido' = 'completo') {
         setSyncModo(modo);
@@ -533,147 +548,76 @@ export default function ProcessoDetalhe({
                 </form>
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                    {/* Histórico de Movimentações */}
+                    {/* Ficha Compartilhada do Processo (Cabeçalho, Rastreabilidade, Polos e Linha do Tempo) */}
                     <div className="space-y-4 lg:col-span-7">
-                        <form
-                            onSubmit={handleAddMov}
-                            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-                        >
-                            <h3 className="text-xs font-semibold text-slate-900">
-                                Registrar Movimentação Manual
-                            </h3>
-                            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                <input
-                                    type="date"
-                                    value={movForm.data.data_formatada}
-                                    onChange={(e) => movForm.setData('data_formatada', e.target.value)}
-                                    className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
-                                />
-                                <input
-                                    type="text"
-                                    required
-                                    value={movForm.data.descricao}
-                                    onChange={(e) => movForm.setData('descricao', e.target.value)}
-                                    placeholder="Ex: Audiência de Conciliação designada"
-                                    className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:col-span-2"
-                                />
-                            </div>
-                            <div className="mt-2 flex gap-2">
-                                <input
-                                    type="text"
-                                    value={movForm.data.complemento}
-                                    onChange={(e) => movForm.setData('complemento', e.target.value)}
-                                    placeholder="Detalhes / observações da movimentação (opcional)"
-                                    className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
-                                />
-                                <button
-                                    type="submit"
-                                    disabled={movForm.processing}
-                                    className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                        <FichaProcesso
+                            processo={dadosFicha}
+                            rastreabilidade={rastreabilidade}
+                            permiteAgenda={permiteAgenda}
+                            onComentar={(m) => {
+                                if (typeof m.id === 'number') {
+                                    comForm.setData('movimentacao_id', m.id);
+                                }
+                            }}
+                            onAgendar={(m) => {
+                                const ehAud = isAudienciaAto(m);
+                                setAgendaModal({
+                                    titulo: ehAud
+                                        ? `Audiência — ${processo.numero_cnj}`
+                                        : `${m.descricao.slice(0, 70)} — ${processo.numero_cnj}`,
+                                    tipo: ehAud ? 'audiencia' : 'prazo',
+                                    numero_processo: processo.numero_cnj,
+                                    tribunal: processo.tribunal,
+                                    local_ou_link: m.orgao || '',
+                                    descricao: [m.data_formatada, m.descricao, m.complemento]
+                                        .filter(Boolean)
+                                        .join('\n'),
+                                    inicio_em: extractDateTime(m),
+                                });
+                            }}
+                            timelineBefore={
+                                <form
+                                    onSubmit={handleAddMov}
+                                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
                                 >
-                                    Adicionar
-                                </button>
-                            </div>
-                        </form>
-
-                        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-                            <TableToolbar
-                                search={searchMov}
-                                onSearchChange={setSearchMov}
-                                placeholder="Filtrar movimentações..."
-                                filters={[
-                                    {
-                                        key: 'aud',
-                                        label: 'Exibir',
-                                        value: onlyAudiencias,
-                                        onChange: setOnlyAudiencias,
-                                        options: [
-                                            { value: '1', label: 'Somente Audiências' },
-                                            { value: 'calculo', label: 'Cálculos / Laudos' },
-                                        ],
-                                    },
-                                ]}
-                                totalCount={movimentacoes.length}
-                                filteredCount={filteredMovs.length}
-                            />
-                            <div className="max-h-[600px] space-y-2.5 overflow-y-auto p-4">
-                                {filteredMovs.length === 0 ? (
-                                    <p className="py-6 text-center text-xs text-slate-500">
-                                        Nenhuma movimentação registrada ainda. Clique em &ldquo;Sincronizar Movimentações&rdquo; acima.
-                                    </p>
-                                ) : (
-                                    filteredMovs.map((m) => {
-                                        const ehAud = isAudiencia(m);
-                                        return (
-                                            <div
-                                                key={m.id}
-                                                className={`rounded-xl border p-3 text-xs ${
-                                                    ehAud
-                                                        ? 'border-rose-200 bg-rose-50/50'
-                                                        : 'border-slate-200 bg-slate-50/60'
-                                                }`}
-                                            >
-                                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                                    <span className="font-semibold text-slate-900">
-                                                        {m.data_formatada} · {m.descricao}
-                                                    </span>
-                                                    <div className="flex flex-wrap items-center gap-1.5">
-                                                        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium uppercase text-slate-600">
-                                                            {m.fonte || 'manual'}
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                comForm.setData('movimentacao_id', m.id)
-                                                            }
-                                                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                                                        >
-                                                            Comentar
-                                                        </button>
-                                                        {permiteAgenda && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    setAgendaModal({
-                                                                        titulo: ehAud
-                                                                            ? `Audiência — ${processo.numero_cnj}`
-                                                                            : `${m.descricao.slice(0, 70)} — ${processo.numero_cnj}`,
-                                                                        tipo: ehAud ? 'audiencia' : 'prazo',
-                                                                        numero_processo: processo.numero_cnj,
-                                                                        tribunal: processo.tribunal,
-                                                                        local_ou_link: m.orgao || '',
-                                                                        descricao: [
-                                                                            m.data_formatada,
-                                                                            m.descricao,
-                                                                            m.complemento,
-                                                                        ]
-                                                                            .filter(Boolean)
-                                                                            .join('\n'),
-                                                                        inicio_em: extractDateTime(m),
-                                                                    })
-                                                                }
-                                                                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                                                                    ehAud
-                                                                        ? 'bg-rose-600 text-white hover:bg-rose-500'
-                                                                        : 'border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-                                                                }`}
-                                                            >
-                                                                {ehAud ? 'Agendar Audiência' : 'Agendar'}
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                {m.complemento && (
-                                                    <p className="mt-1.5 whitespace-pre-wrap text-slate-600">
-                                                        {m.complemento}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        );
-                                    })
-                                )}
-                            </div>
-                        </div>
+                                    <h3 className="text-xs font-semibold text-slate-900">
+                                        Registrar Movimentação Manual
+                                    </h3>
+                                    <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                        <input
+                                            type="date"
+                                            value={movForm.data.data_formatada}
+                                            onChange={(e) => movForm.setData('data_formatada', e.target.value)}
+                                            className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                                        />
+                                        <input
+                                            type="text"
+                                            required
+                                            value={movForm.data.descricao}
+                                            onChange={(e) => movForm.setData('descricao', e.target.value)}
+                                            placeholder="Ex: Audiência de Conciliação designada"
+                                            className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs sm:col-span-2"
+                                        />
+                                    </div>
+                                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                                        <input
+                                            type="text"
+                                            value={movForm.data.complemento}
+                                            onChange={(e) => movForm.setData('complemento', e.target.value)}
+                                            placeholder="Detalhes / observações da movimentação (opcional)"
+                                            className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={movForm.processing}
+                                            className="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                                        >
+                                            Adicionar
+                                        </button>
+                                    </div>
+                                </form>
+                            }
+                        />
                     </div>
 
                     {/* Comentários dos Advogados */}

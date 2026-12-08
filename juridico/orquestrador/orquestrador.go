@@ -1266,6 +1266,9 @@ func montarTitulo(polos domain.Polos) string {
 
 	ativos := extrairNomes(polos.Ativo)
 	passivos := extrairNomes(polos.Passivo)
+	if len(ativos) == 0 && len(passivos) == 0 {
+		return ""
+	}
 
 	ativoStr := "—"
 	if len(ativos) > 0 {

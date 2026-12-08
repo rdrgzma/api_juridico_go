@@ -19,6 +19,7 @@ import (
 	"app/handlers/portal/portalctx"
 	"app/juridico/cnj"
 	"app/juridico/domain"
+	"app/juridico/orquestrador"
 	"app/models"
 	"app/services"
 )
@@ -950,6 +951,8 @@ func ProcessosShow(r *web.Request) *web.Response {
 		})
 	}
 
+	fichaProcesso, rastroLocal := montarFichaLocalCarteira(r, proc, clienteVinculado, partes, movs)
+
 	return inertia.Render("Portal/ProcessoDetalhe", inertia.Props{
 		"processo":           proc,
 		"clienteVinculado":   clienteVinculado,
@@ -957,6 +960,8 @@ func ProcessosShow(r *web.Request) *web.Response {
 		"movimentacoes":      movs,
 		"comentarios":        comentarios,
 		"clientesOpts":       clientesOpts,
+		"fichaProcesso":      fichaProcesso,
+		"rastreabilidade":    rastroLocal,
 		"permiteAgenda":      cli.AgendaHabilitada || user.IsAdmin(),
 		"permiteGED":         permiteGED,
 		"documentosGed":      docsGed,
@@ -964,6 +969,230 @@ func ProcessosShow(r *web.Request) *web.Response {
 		"permiteCalculadora": cli.CalculadoraHabilitada || user.IsAdmin(),
 		"permiteRelatorios":  cli.RelatoriosHabilitados || user.IsAdmin(),
 	})
+}
+
+type fichaParteLocal struct {
+	Nome      string `json:"nome"`
+	Polo      string `json:"polo"`
+	Origem    string `json:"origem,omitempty"`
+	Documento string `json:"documento,omitempty"`
+}
+
+func montarFichaLocalCarteira(
+	r *web.Request,
+	proc models.ProcessoJuridico,
+	clienteVinculado *models.ClienteAdvogado,
+	partes []ParteDetectada,
+	movs []models.ProcessoMovimentacao,
+) (map[string]any, domain.RastreabilidadeConsulta) {
+	parsed := cnj.Parse(proc.NumeroCNJ)
+	persist := orquestrador.NovaSQLitePersistencia()
+
+	var (
+		snapL2    *domain.Processo
+		atualEmL2 time.Time
+		temDJL2   bool
+		okL2      bool
+	)
+	if parsed.Valido {
+		snapL2, atualEmL2, temDJL2, okL2 = persist.ObterSnapshot(r, parsed.Digitos)
+	}
+
+	agendado := false
+	if parsed.Valido {
+		type filaRow struct {
+			Total int `db:"total"`
+		}
+		if rows, err := db.Select[filaRow](r, `SELECT COUNT(*) AS total FROM fila_sincronizacao_cnj WHERE numero_digitos = ?`, parsed.Digitos); err == nil && len(rows) > 0 && rows[0].Total > 0 {
+			agendado = true
+		}
+	}
+
+	var ativos, passivos, terceiros []fichaParteLocal
+	vistos := map[string]bool{}
+	addParte := func(polo string, item fichaParteLocal) {
+		n := strings.TrimSpace(item.Nome)
+		if n == "" {
+			return
+		}
+		key := strings.ToUpper(polo + "|" + n)
+		if vistos[key] {
+			return
+		}
+		vistos[key] = true
+		switch strings.ToUpper(polo) {
+		case "ATIVO":
+			ativos = append(ativos, item)
+		case "PASSIVO":
+			passivos = append(passivos, item)
+		default:
+			terceiros = append(terceiros, item)
+		}
+	}
+
+	// 1. Partes cadastradas pelo escritório (vínculo manual com cliente da carteira)
+	if clienteVinculado != nil {
+		poloEsc := strings.ToUpper(strings.TrimSpace(proc.PoloCliente))
+		if poloEsc == "" {
+			poloEsc = "TERCEIRO"
+		}
+		doc := strings.TrimSpace(clienteVinculado.CpfCnpj)
+		if doc == "" {
+			doc = strings.TrimSpace(proc.CpfCnpjVinculado)
+		}
+		addParte(poloEsc, fichaParteLocal{
+			Nome:      clienteVinculado.Nome,
+			Polo:      strings.ToLower(poloEsc),
+			Origem:    "escritorio",
+			Documento: doc,
+		})
+	} else if strings.TrimSpace(proc.CpfCnpjVinculado) != "" {
+		poloEsc := strings.ToUpper(strings.TrimSpace(proc.PoloCliente))
+		if poloEsc == "" {
+			poloEsc = "TERCEIRO"
+		}
+		addParte(poloEsc, fichaParteLocal{
+			Nome:      "Parte vinculada (" + strings.TrimSpace(proc.CpfCnpjVinculado) + ")",
+			Polo:      strings.ToLower(poloEsc),
+			Origem:    "escritorio",
+			Documento: strings.TrimSpace(proc.CpfCnpjVinculado),
+		})
+	}
+
+	// 2. Partes detectadas salvas na carteira (PartesJSON)
+	for _, pt := range partes {
+		addParte(pt.Polo, fichaParteLocal{
+			Nome:      pt.Nome,
+			Polo:      strings.ToLower(strings.TrimSpace(pt.Polo)),
+			Origem:    "base_publica",
+			Documento: pt.Documento,
+		})
+	}
+
+	// 3. Fallback local: polos do snapshot L2 caso PartesJSON esteja vazio
+	if okL2 && snapL2 != nil {
+		for _, p := range snapL2.Polos.Ativo {
+			addParte("ATIVO", fichaParteLocal{Nome: p.Nome, Polo: "ativo", Origem: "base_publica"})
+		}
+		for _, p := range snapL2.Polos.Passivo {
+			addParte("PASSIVO", fichaParteLocal{Nome: p.Nome, Polo: "passivo", Origem: "base_publica"})
+		}
+		for _, p := range snapL2.Polos.Terceiros {
+			addParte("TERCEIRO", fichaParteLocal{Nome: p.Nome, Polo: "terceiro", Origem: "base_publica"})
+		}
+	}
+
+	orgaoJulgador, classe, assunto, comarca, grau, linkTribunal, valorCausa, dataAjuizamento := "", "", "", "", "", "", "", ""
+	var pubs []domain.Publicacao
+	var fontesProc []string
+	if okL2 && snapL2 != nil {
+		orgaoJulgador = snapL2.OrgaoJulgador
+		classe = snapL2.Classe
+		assunto = snapL2.Assunto
+		comarca = snapL2.Comarca
+		grau = snapL2.Grau
+		linkTribunal = snapL2.Link
+		valorCausa = snapL2.ValorCausaFormatado
+		dataAjuizamento = snapL2.DataAjuizamentoFormatada
+		pubs = snapL2.Publicacoes
+		fontesProc = snapL2.Fontes
+	}
+	if linkTribunal == "" && parsed.Valido {
+		linkTribunal = cnj.GerarLinkTribunal(parsed.Formatado, proc.Tribunal, grau, parsed.OrigemCodigo)
+	}
+
+	ultimaMov := ""
+	if len(movs) > 0 {
+		ultimaMov = movs[0].DataFormatada
+	}
+
+	var coletaISO string
+	if proc.UltimoSincronizadoEm != nil && !proc.UltimoSincronizadoEm.IsZero() && proc.UltimoSincronizadoEm.Year() >= 2000 {
+		coletaISO = proc.UltimoSincronizadoEm.UTC().Format(time.RFC3339)
+	} else if okL2 && !atualEmL2.IsZero() && atualEmL2.Year() >= 2000 {
+		coletaISO = atualEmL2.UTC().Format(time.RFC3339)
+	}
+
+	fontesRastro := []domain.RastreabilidadeFonte{
+		{
+			Fonte:      "carteira",
+			Nome:       "Carteira do Escritório",
+			Estado:     domain.EstadoFonteComDados,
+			Origem:     domain.OrigemCacheSQLite,
+			ColetadoEm: coletaISO,
+		},
+	}
+	if okL2 && snapL2 != nil {
+		estadoDJ := domain.EstadoFonteSemRegistros
+		if temDJL2 {
+			estadoDJ = domain.EstadoFonteComDados
+		}
+		fontesRastro = append(fontesRastro, domain.RastreabilidadeFonte{
+			Fonte:      "datajud",
+			Nome:       "DataJud (CNJ)",
+			Estado:     estadoDJ,
+			Origem:     domain.OrigemCacheSQLite,
+			ColetadoEm: coletaISO,
+		})
+	} else {
+		fontesRastro = append(fontesRastro, domain.RastreabilidadeFonte{
+			Fonte:  "datajud",
+			Nome:   "DataJud (CNJ)",
+			Estado: domain.EstadoFonteNaoConsultada,
+			Origem: domain.OrigemNaoAplicavel,
+		})
+	}
+	if len(pubs) > 0 {
+		fontesRastro = append(fontesRastro, domain.RastreabilidadeFonte{
+			Fonte:      "djen",
+			Nome:       "DJEN (Comunica)",
+			Estado:     domain.EstadoFonteComDados,
+			Origem:     domain.OrigemCacheSQLite,
+			ColetadoEm: coletaISO,
+		})
+	} else {
+		fontesRastro = append(fontesRastro, domain.RastreabilidadeFonte{
+			Fonte:  "djen",
+			Nome:   "DJEN (Comunica)",
+			Estado: domain.EstadoFonteNaoConsultada,
+			Origem: domain.OrigemNaoAplicavel,
+		})
+	}
+
+	resumo := "Ficha carregada dos dados locais da carteira"
+	if okL2 && snapL2 != nil {
+		resumo = "Ficha carregada localmente (carteira + snapshot SQLite)"
+	}
+
+	ficha := map[string]any{
+		"numero":                           proc.NumeroCNJ,
+		"titulo":                           proc.Titulo,
+		"tribunal":                         proc.Tribunal,
+		"grau":                             grau,
+		"classe":                           classe,
+		"assunto":                          assunto,
+		"orgao_julgador":                   orgaoJulgador,
+		"comarca":                          comarca,
+		"link":                             linkTribunal,
+		"valor_causa_formatado":            valorCausa,
+		"data_ajuizamento_formatada":       dataAjuizamento,
+		"data_ultima_movimentacao_formatada": ultimaMov,
+		"polos": map[string]any{
+			"ativo":     ativos,
+			"passivo":   passivos,
+			"terceiros": terceiros,
+		},
+		"publicacoes": pubs,
+		"fontes":      fontesProc,
+	}
+
+	rastro := domain.RastreabilidadeConsulta{
+		ColetadoEm:          coletaISO,
+		ResumoObtencao:      resumo,
+		AtualizacaoAgendada: agendado,
+		Fontes:              fontesRastro,
+	}
+	return ficha, rastro
 }
 
 func ProcessosUpdate(r *web.Request) *web.Response {

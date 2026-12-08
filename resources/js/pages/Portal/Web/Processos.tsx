@@ -1,5 +1,10 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type FormEvent } from 'react';
+import FichaProcesso, {
+    type FichaMovimentacao,
+    type FichaProcessoDados,
+    type FichaRastreabilidade,
+} from '../../../components/FichaProcesso';
 import TabbedModal from '../../../components/TabbedModal';
 import WebAreaNav from '../../../components/WebAreaNav';
 import PortalLayout from '../../../layouts/PortalLayout';
@@ -234,9 +239,17 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
         return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
     }
 
-    function openAgendaFromMov(m: Movimentacao) {
+    function openAgendaFromMov(m: FichaMovimentacao) {
         if (!proc) return;
-        const ehAudiencia = isAudienciaMov(m);
+        const ehAudiencia = isAudienciaMov({
+            data_formatada: m.data_formatada,
+            tipo: m.tipo,
+            descricao: m.descricao,
+            complemento: m.complemento,
+            orgao: m.orgao,
+            fonte: m.fonte,
+            link: m.link,
+        });
         setAgendaModal({
             titulo: ehAudiencia
                 ? `Audiência — ${proc.numero}`
@@ -246,7 +259,12 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
             tribunal: proc.tribunal || '',
             local_ou_link: m.orgao || proc.orgao_julgador || '',
             descricao: [m.data_formatada, m.descricao, m.complemento].filter(Boolean).join('\n'),
-            inicio_em: extractDateTimeFromMov(m),
+            inicio_em: extractDateTimeFromMov({
+                data_formatada: m.data_formatada,
+                tipo: m.tipo,
+                descricao: m.descricao,
+                complemento: m.complemento,
+            }),
         });
     }
 
@@ -652,280 +670,28 @@ export default function Processos({ cota: cotaInicial, statusTribunais: statusIn
                     </div>
                 )}
 
-                {/* Resultado Processo Detalhado */}
+                {/* Resultado Processo Detalhado via Ficha Compartilhada */}
                 {proc && (
-                    <div className="mt-6 space-y-5">
-                        {(procResp?.avisos?.length ?? 0) > 0 && (
-                            <div
-                                role="status"
-                                className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-xs text-amber-950"
-                            >
-                                <p className="font-semibold">Avisos desta consulta</p>
-                                <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                                    {procResp?.avisos?.map((aviso, i) => (
-                                        <li key={i}>{aviso}</li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
-
-                        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-                            <div className="flex flex-wrap items-start justify-between gap-4">
-                                <div>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800">
-                                            {proc.tribunal} {proc.grau ? `· ${proc.grau}` : ''}
-                                        </span>
-                                        {proc.fontes?.map((f) => (
-                                            <span
-                                                key={f}
-                                                className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 uppercase"
-                                            >
-                                                {f}
-                                            </span>
-                                        ))}
-                                        {procResp?.rastreabilidade?.atualizacao_agendada && (
-                                            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-800">
-                                                Atualização agendada
-                                            </span>
-                                        )}
-                                        {procResp?.carteira_sincronizada && (
-                                            <Link
-                                                href={`/portal/processos/${procResp.carteira_sincronizada.processo_id}`}
-                                                className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-200"
-                                            >
-                                                ✓ Carteira atualizada (+{procResp.carteira_sincronizada.novas_movimentacoes} mov.)
-                                            </Link>
-                                        )}
-                                    </div>
-                                    <h2 className="mt-2 font-mono text-lg font-bold text-slate-900">
-                                        {proc.numero}
-                                    </h2>
-                                    {proc.titulo && <p className="text-sm text-slate-600">{proc.titulo}</p>}
-                                </div>
-                                <div className="text-right text-xs text-slate-500">
-                                    <div className="flex flex-wrap items-center justify-end gap-1.5">
-                                        <span className="font-medium text-slate-700">
-                                            Tempo: {procResp?.tempo_ms} ms
-                                        </span>
-                                        {(procResp?.tempo_ms ?? 9999) < 150 && (
-                                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                                Cache rápido
-                                            </span>
-                                        )}
-                                    </div>
-                                    {proc.link && (
-                                        <a
-                                            href={proc.link}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="mt-1 inline-block font-semibold text-indigo-600 hover:underline"
-                                        >
-                                            Abrir no tribunal ↗
-                                        </a>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Rastreabilidade do cabeçalho: Último andamento, Coleta e Fontes */}
-                            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                    <div>
-                                        <p className="text-[11px] font-medium text-slate-500">Último movimento</p>
-                                        <p className="mt-0.5 font-semibold text-slate-900">
-                                            {proc.data_ultima_movimentacao_formatada ||
-                                                proc.movimentacoes?.[0]?.data_formatada ||
-                                                'Não informado'}
-                                        </p>
-                                        {proc.movimentacoes?.[0]?.descricao && (
-                                            <p className="mt-0.5 truncate text-[11px] text-slate-600">
-                                                {proc.movimentacoes[0].descricao}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <div>
-                                        <p className="text-[11px] font-medium text-slate-500">
-                                            Última coleta bem-sucedida
-                                        </p>
-                                        <p className="mt-0.5 font-semibold text-slate-900">
-                                            {formatarDataHoraBR(procResp?.rastreabilidade?.coletado_em)}
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <p className="text-[11px] font-medium text-slate-500">
-                                            Horário desta consulta
-                                        </p>
-                                        <p className="mt-0.5 font-semibold text-slate-900">
-                                            {formatarDataHoraBR(procResp?.consultado_em)}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                {procResp?.rastreabilidade && (
-                                    <div className="mt-3 border-t border-slate-200/80 pt-3">
-                                        <p className="text-[11px] font-medium text-slate-700">
-                                            Origem: {procResp.rastreabilidade.resumo_obtencao}
-                                        </p>
-                                        <div className="mt-2 flex flex-wrap gap-2">
-                                            {procResp.rastreabilidade.fontes.map((f) => {
-                                                const origemTxt = labelOrigemFonte(f.origem);
-                                                return (
-                                                    <span
-                                                        key={f.fonte}
-                                                        title={f.detalhes || undefined}
-                                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium ${classeEstadoFonte(f.estado)}`}
-                                                    >
-                                                        <strong className="font-semibold">{f.nome}:</strong>
-                                                        <span>{labelEstadoFonte(f)}</span>
-                                                        {origemTxt && (
-                                                            <span className="opacity-75">· {origemTxt}</span>
-                                                        )}
-                                                    </span>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 text-xs sm:grid-cols-4">
-                                <div>
-                                    <p className="text-slate-400">Classe</p>
-                                    <p className="font-medium text-slate-900">{proc.classe || '—'}</p>
-                                </div>
-                                <div>
-                                    <p className="text-slate-400">Assunto</p>
-                                    <p className="font-medium text-slate-900">{proc.assunto || '—'}</p>
-                                </div>
-                                <div>
-                                    <p className="text-slate-400">Órgão Julgador / Comarca</p>
-                                    <p className="font-medium text-slate-900">
-                                        {proc.orgao_julgador || '—'} {proc.comarca ? `(${proc.comarca})` : ''}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-slate-400">Valor da Causa / Ajuizamento</p>
-                                    <p className="font-medium text-slate-900">
-                                        {proc.valor_causa_formatado || '—'} ·{' '}
-                                        {proc.data_ajuizamento_formatada || '—'}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Polos e Advogados */}
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                                <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                                    Polo Ativo ({proc.polos?.ativo?.length ?? 0})
-                                </h3>
-                                <ul className="mt-3 space-y-2 text-xs">
-                                    {(proc.polos?.ativo ?? []).length === 0 ? (
-                                        <li className="text-slate-400">Não informado nas bases públicas.</li>
-                                    ) : (
-                                        proc.polos.ativo.map((p, idx) => (
-                                            <li key={idx} className="rounded-lg bg-slate-50 p-2.5">
-                                                <p className="font-semibold text-slate-900">{p.nome}</p>
-                                            </li>
-                                        ))
-                                    )}
-                                </ul>
-                            </div>
-                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                                <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                                    Polo Passivo ({proc.polos?.passivo?.length ?? 0})
-                                </h3>
-                                <ul className="mt-3 space-y-2 text-xs">
-                                    {(proc.polos?.passivo ?? []).length === 0 ? (
-                                        <li className="text-slate-400">Não informado nas bases públicas.</li>
-                                    ) : (
-                                        proc.polos.passivo.map((p, idx) => (
-                                            <li key={idx} className="rounded-lg bg-slate-50 p-2.5">
-                                                <p className="font-semibold text-slate-900">{p.nome}</p>
-                                            </li>
-                                        ))
-                                    )}
-                                </ul>
-                            </div>
-                        </div>
-
-                        {/* Movimentações */}
-                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                            <h3 className="text-sm font-semibold text-slate-900">
-                                Movimentações ({proc.movimentacoes?.length ?? 0})
-                            </h3>
-                            <div className="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
-                                {(proc.movimentacoes ?? []).map((m, idx) => {
-                                    const ehAudiencia = isAudienciaMov(m);
-                                    return (
-                                        <div
-                                            key={idx}
-                                            className={`rounded-xl border p-3 text-xs ${
-                                                ehAudiencia
-                                                    ? 'border-rose-200 bg-rose-50/50'
-                                                    : 'border-slate-100 bg-slate-50'
-                                            }`}
-                                        >
-                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <span className="font-semibold text-slate-900">
-                                                    {m.data_formatada} · {m.descricao}
-                                                </span>
-                                                <div className="flex flex-wrap items-center gap-1.5">
-                                                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 uppercase">
-                                                        {m.tipo} {m.fonte ? `(${m.fonte})` : ''}
-                                                    </span>
-                                                    {permiteAgenda && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openAgendaFromMov(m)}
-                                                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                                                                ehAudiencia
-                                                                    ? 'bg-rose-600 text-white hover:bg-rose-500'
-                                                                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                                                            }`}
-                                                        >
-                                                            {ehAudiencia ? 'Enviar Audiência p/ Agenda' : 'Agendar'}
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            {m.complemento && (
-                                                <p className="mt-1 whitespace-pre-wrap text-slate-600">
-                                                    {m.complemento}
-                                                </p>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-
-                        {/* Publicações DJEN */}
-                        {(proc.publicacoes?.length ?? 0) > 0 && (
-                            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                                <h3 className="text-sm font-semibold text-slate-900">
-                                    Publicações no DJEN ({proc.publicacoes.length})
-                                </h3>
-                                <div className="mt-3 space-y-3">
-                                    {proc.publicacoes.map((pub, idx) => (
-                                        <div
-                                            key={pub.id || idx}
-                                            className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 text-xs"
-                                        >
-                                            <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-slate-900">
-                                                <span>
-                                                    {pub.data_formatada} · {pub.tipo_comunicacao}
-                                                </span>
-                                                <span className="text-slate-500">{pub.orgao}</span>
-                                            </div>
-                                            <p className="mt-2 whitespace-pre-wrap leading-relaxed text-slate-700">
-                                                {pub.texto}
-                                            </p>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
+                    <div className="mt-6">
+                        <FichaProcesso
+                            processo={proc as FichaProcessoDados}
+                            consultadoEm={procResp?.consultado_em}
+                            tempoMs={procResp?.tempo_ms}
+                            avisos={procResp?.avisos ?? []}
+                            rastreabilidade={procResp?.rastreabilidade as FichaRastreabilidade | undefined}
+                            permiteAgenda={permiteAgenda}
+                            onAgendar={openAgendaFromMov}
+                            headerExtra={
+                                procResp?.carteira_sincronizada ? (
+                                    <Link
+                                        href={`/portal/processos/${procResp.carteira_sincronizada.processo_id}`}
+                                        className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-200"
+                                    >
+                                        ✓ Carteira atualizada (+{procResp.carteira_sincronizada.novas_movimentacoes} mov.)
+                                    </Link>
+                                ) : undefined
+                            }
+                        />
                     </div>
                 )}
 
