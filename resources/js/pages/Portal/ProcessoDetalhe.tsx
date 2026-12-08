@@ -2,6 +2,7 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import FichaProcesso, {
     isAudienciaAto,
+    type FichaAcompanhamento,
     type FichaMovimentacao,
     type FichaProcessoDados,
     type FichaRastreabilidade,
@@ -114,6 +115,7 @@ interface Props {
     clientesOpts: ClienteOpt[];
     fichaProcesso?: FichaProcessoDados;
     rastreabilidade?: FichaRastreabilidade;
+    acompanhamento?: FichaAcompanhamento;
     permiteAgenda: boolean;
     permiteGED?: boolean;
     documentosGed?: GedDocMini[];
@@ -146,6 +148,7 @@ export default function ProcessoDetalhe({
     clientesOpts,
     fichaProcesso,
     rastreabilidade,
+    acompanhamento,
     permiteAgenda,
     permiteGED = false,
     documentosGed = [],
@@ -554,6 +557,7 @@ export default function ProcessoDetalhe({
                             processo={dadosFicha}
                             rastreabilidade={rastreabilidade}
                             documentosGed={documentosGed}
+                            acompanhamento={acompanhamento ?? null}
                             permiteAgenda={permiteAgenda}
                             onComentar={(m) => {
                                 if (typeof m.id === 'number') {

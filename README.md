@@ -1,6 +1,6 @@
 # Robô Jurídico — Plataforma Unificada em Laravel for Go
 
-> **Versão atual:** `v2.1.1` (veja [CHANGELOG.md](CHANGELOG.md) e [docs/CICD.md](docs/CICD.md))
+> **Versão atual:** `v2.2.0` (veja [CHANGELOG.md](CHANGELOG.md) e [docs/CICD.md](docs/CICD.md))
 
 Plataforma jurídica full-stack unificada construída em **Laravel for Go** (`go.laravel.com`) + **Inertia.js v3** + **React 19** + **TypeScript** + **Tailwind CSS v4** + **SQLite**.
 
@@ -8,7 +8,8 @@ Reúne em um único binário Go de alta performance:
 - **API REST Jurídica (`/v1/*`)** com documentação Swagger restrita (`/docs` e `/openapi.json` para Admins e clientes `api` / `ambos`), rate limit dinâmico por minuto, header `X-API-Version` e cota mensal atômica;
 - **Calculadora Judicial Pública & Integrada ao Painel (`/calculadora` e `/portal/calculadora`)** com emissão de **Laudo A4 certificado com QR Code**, validação pública (`/validar/{uuid}`), atualização 1-clique e vínculo direto a processos e relatórios;
 - **Portal do Cliente (`/portal`)** com sidebar recolhível por grupos e isolamento entre perfis **`Somente API`**, **`Cliente Web`** (todos os recursos da API no painel visual, sem código) e **`Web + API`**;
-- **Carteira de Clientes & Processos (`/portal/clientes-adv` e `/portal/processos`)** com PF/PJ simultâneo, detecção e vínculo automático por CPF/CNPJ e polos, histórico de movimentações atualizado automaticamente pelas consultas (DataJud/DJEN), comentários, agendamento direto e vínculo de cálculos;
+- **Carteira de Clientes & Processos (`/portal/clientes-adv` e `/portal/processos`)** com **Ficha do Processo compartilhada** (`/portal/web/processos` e `/portal/processos/{id}`), rastreabilidade por fonte (`MNI 2.2.2`, `DataJud`, `DJEN`, `SQLite L2`, `Cache L1`), seções **Decisões do processo**, **Outros documentos** (GED + peças confirmadas), **Situação do processo**, acompanhamento por e-mail (`Acompanhar processo` / `Parar de acompanhar` com marco inicial e deduplicação estável), comentários, cálculo de prazos com confirmação na Agenda e vínculo de cálculos;
+- **Alertas Processuais & SMTP (`/portal/alertas` e `/admin/configuracoes`)**: disparo automático (consolidado com janela noturna) e manual por e-mail usando SMTP global do Admin ou SMTP próprio do cliente (AES-256-GCM). *Nota: entrega por WhatsApp (Evolution API / Meta Cloud API) depende de provedor e credenciais externas e está planejada para entrega futura*;
 - **GED — Gestão Eletrônica de Documentos (`/portal/ged` e `/admin/ged`)** vinculado a clientes e processos, com arquivos globais do escritório e privados por usuário;
 - **Agenda Jurídica (`/portal/agenda`)** com audiências, prazos, integração Google Calendar & Outlook OAuth e exportação `.ics`;
 - **Relatórios de Processos (`/portal/relatorios` e `/v1/relatorios/*`)** com exportação em **PDF** e **JSON**, opção de incluir memórias de cálculo vinculadas, controle de cota/periodicidade e ajuste de fuso horário pelo Admin;
@@ -34,7 +35,7 @@ Reúne em um único binário Go de alta performance:
 | `GET /` e `/calculadora` | Calculadora Judicial Pública (liquidação, importação/exportação CSV/XLSX, auto-fill CNJ) |
 | `GET /laudo/{uuid}/imprimir` | Laudo Pericial A4 pronto para impressão com QR Code de autenticidade |
 | `GET /validar/{uuid}` | Verificação pública da assinatura SHA-256 do laudo |
-| `GET /saude` | Check público da API com versão, commit, build e versão Go (`{"ok":true,"versao":"2.1.1",...}` + header `X-API-Version`) |
+| `GET /saude` | Check público da API com versão, commit, build e versão Go (`{"ok":true,"versao":"2.2.0",...}` + header `X-API-Version`) |
 | `GET /up` | Healthcheck nativo do servidor HTTP |
 | `GET /docs` e `/openapi.json` | Documentação Swagger UI e especificação OpenAPI `3.1.0` *(restrita a Admins e clientes com perfil API ou Web+API)* |
 | `GET /login` | Autenticação unificada (redireciona Admin → `/admin`, Cliente Web → `/portal/web`, API/Ambos → `/portal`) |

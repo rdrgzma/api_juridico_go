@@ -1,5 +1,6 @@
-import { Head } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import TabbedModal from '../../../components/TabbedModal';
 import WebAreaNav from '../../../components/WebAreaNav';
 import PortalLayout from '../../../layouts/PortalLayout';
 import { csrfHeaders, formatDateBR } from '../../../lib/csrf';
@@ -36,15 +37,45 @@ interface Props {
     feriados: Feriado[];
 }
 
+function toDatetimeLocalFromBR(brOrIso: string): string {
+    const br = (brOrIso || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (br) return `${br[3]}-${br[2]}-${br[1]}T18:00`;
+    const iso = (brOrIso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}T18:00`;
+    return `${new Date().toISOString().slice(0, 10)}T18:00`;
+}
+
 export default function Prazos({ anoAtual, feriados: feriadosIniciais }: Props) {
-    const [dataDisp, setDataDisp] = useState(new Date().toISOString().slice(0, 10));
-    const [diasPrazo, setDiasPrazo] = useState(15);
+    const initialParams =
+        typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const initData = initialParams?.get('data') || new Date().toISOString().slice(0, 10);
+    const initDias = Number(initialParams?.get('dias')) || 15;
+    const initTrib = initialParams?.get('tribunal') || '';
+    const initCnj = initialParams?.get('cnj') || '';
+    const initDesc = initialParams?.get('descricao') || '';
+
+    const page = usePage<{
+        auth?: { user?: { role?: string } | null };
+        portalCliente?: { permite_agenda?: boolean } | null;
+    }>();
+    const permiteAgenda =
+        page.props.portalCliente?.permite_agenda ?? page.props.auth?.user?.role === 'admin';
+
+    const [dataDisp, setDataDisp] = useState(initData);
+    const [diasPrazo, setDiasPrazo] = useState(initDias > 0 ? initDias : 15);
     const [rito, setRito] = useState('CPC_UTEIS');
     const [tipoIntimacao, setTipoIntimacao] = useState('DIARIO_ELETRONICO');
     const [prazoEmDobro, setPrazoEmDobro] = useState(false);
     const [suspenderRecesso, setSuspenderRecesso] = useState(true);
-    const [tribunal, setTribunal] = useState('');
+    const [tribunal, setTribunal] = useState(initTrib);
     const [feriadosLocaisText, setFeriadosLocaisText] = useState('');
+    const [agendaConfirm, setAgendaConfirm] = useState<{
+        titulo: string;
+        numero_processo: string;
+        tribunal: string;
+        inicio_em: string;
+        descricao: string;
+    } | null>(null);
 
     const [loading, setLoading] = useState(false);
     const [erro, setErro] = useState<string | null>(null);
@@ -279,8 +310,129 @@ export default function Prazos({ anoAtual, feriados: feriadosIniciais }: Props) 
                                         <p className="mt-1 text-lg font-extrabold text-emerald-950">
                                             {resultado.data_vencimento_fatal}
                                         </p>
+                                        {permiteAgenda && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setAgendaConfirm({
+                                                        titulo: initCnj
+                                                            ? `Prazo fatal (${resultado.dias_prazo_efetivo}d) — ${initCnj}`
+                                                            : `Prazo fatal (${resultado.dias_prazo_efetivo}d)`,
+                                                        numero_processo: initCnj,
+                                                        tribunal,
+                                                        inicio_em: toDatetimeLocalFromBR(
+                                                            resultado.data_vencimento_fatal,
+                                                        ),
+                                                        descricao: [
+                                                            initDesc ? `Ato de origem: ${initDesc}` : '',
+                                                            `Disponibilização: ${resultado.data_disponibilizacao}`,
+                                                            `Início contagem: ${resultado.data_inicio_contagem}`,
+                                                            `Vencimento fatal: ${resultado.data_vencimento_fatal}`,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join('\n'),
+                                                    })
+                                                }
+                                                className="mt-2 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600"
+                                            >
+                                                Agendar vencimento...
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
+
+                                <TabbedModal
+                                    open={Boolean(agendaConfirm)}
+                                    onClose={() => setAgendaConfirm(null)}
+                                    title="Confirmar Agendamento de Prazo"
+                                    subtitle="Revise os dados calculados antes de criar o compromisso na Agenda."
+                                    maxWidthClass="max-w-lg"
+                                    submitLabel="Confirmar e Criar Compromisso"
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        if (!agendaConfirm) return;
+                                        router.post(
+                                            '/portal/agenda',
+                                            {
+                                                ...agendaConfirm,
+                                                tipo: 'prazo',
+                                                origem: 'calculador_prazos',
+                                            },
+                                            { onSuccess: () => setAgendaConfirm(null) },
+                                        );
+                                    }}
+                                >
+                                    {agendaConfirm && (
+                                        <div className="space-y-3 text-xs">
+                                            <div>
+                                                <label className="block font-medium text-slate-700">Título *</label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={agendaConfirm.titulo}
+                                                    onChange={(e) =>
+                                                        setAgendaConfirm({
+                                                            ...agendaConfirm,
+                                                            titulo: e.target.value,
+                                                        })
+                                                    }
+                                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                                                />
+                                            </div>
+                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                <div>
+                                                    <label className="block font-medium text-slate-700">
+                                                        Processo CNJ
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={agendaConfirm.numero_processo}
+                                                        onChange={(e) =>
+                                                            setAgendaConfirm({
+                                                                ...agendaConfirm,
+                                                                numero_processo: e.target.value,
+                                                            })
+                                                        }
+                                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block font-medium text-slate-700">
+                                                        Data e Hora *
+                                                    </label>
+                                                    <input
+                                                        type="datetime-local"
+                                                        required
+                                                        value={agendaConfirm.inicio_em}
+                                                        onChange={(e) =>
+                                                            setAgendaConfirm({
+                                                                ...agendaConfirm,
+                                                                inicio_em: e.target.value,
+                                                            })
+                                                        }
+                                                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <label className="block font-medium text-slate-700">
+                                                    Observações / Memória
+                                                </label>
+                                                <textarea
+                                                    rows={3}
+                                                    value={agendaConfirm.descricao}
+                                                    onChange={(e) =>
+                                                        setAgendaConfirm({
+                                                            ...agendaConfirm,
+                                                            descricao: e.target.value,
+                                                        })
+                                                    }
+                                                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+                                </TabbedModal>
 
                                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                                     <h3 className="text-xs font-semibold text-slate-900 uppercase">

@@ -174,6 +174,7 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 			"avisos":           avisos,
 			"rastreabilidade":  rastro,
 			"processo":         *proc,
+			"acompanhamento":   actions.ObterEstadoAcompanhamento(r, cliente, parsed.Formatado),
 			"status_tribunais": services.From(r).Orquestrador.ListarStatusTribunais(),
 		}
 		if naCarteira {
@@ -212,6 +213,49 @@ func ConsultarProcesso(r *web.Request) *web.Response {
 			}
 		}
 		return web.JSON(respMap)
+	})
+}
+
+func AcompanharProcesso(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveClienteWeb(r)
+	if fail != nil {
+		return fail
+	}
+	var input struct {
+		Numero           string `json:"numero"`
+		NotificarCliente bool   `json:"notificar_cliente"`
+	}
+	if err := r.BindInto(&input); err != nil || strings.TrimSpace(input.Numero) == "" {
+		return erroJSON(http.StatusUnprocessableEntity, "entrada_invalida", "Informe o número CNJ do processo.")
+	}
+	estado, err := actions.AtivarAcompanhamentoProcesso(r, cliente, input.Numero, input.NotificarCliente)
+	if err != nil {
+		return erroJSON(http.StatusUnprocessableEntity, "numero_invalido", err.Error())
+	}
+	return web.JSON(map[string]any{
+		"ok":             true,
+		"acompanhamento": estado,
+	})
+}
+
+func PararAcompanhamentoProcesso(r *web.Request) *web.Response {
+	cliente, fail := portalctx.ResolveClienteWeb(r)
+	if fail != nil {
+		return fail
+	}
+	var input struct {
+		Numero string `json:"numero"`
+	}
+	if err := r.BindInto(&input); err != nil || strings.TrimSpace(input.Numero) == "" {
+		return erroJSON(http.StatusUnprocessableEntity, "entrada_invalida", "Informe o número CNJ do processo.")
+	}
+	estado, err := actions.PararAcompanhamentoProcesso(r, cliente, input.Numero)
+	if err != nil {
+		return erroJSON(http.StatusUnprocessableEntity, "numero_invalido", err.Error())
+	}
+	return web.JSON(map[string]any{
+		"ok":             true,
+		"acompanhamento": estado,
 	})
 }
 

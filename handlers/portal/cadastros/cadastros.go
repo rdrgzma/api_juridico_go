@@ -962,6 +962,7 @@ func ProcessosShow(r *web.Request) *web.Response {
 		"clientesOpts":       clientesOpts,
 		"fichaProcesso":      fichaProcesso,
 		"rastreabilidade":    rastroLocal,
+		"acompanhamento":     actions.ObterEstadoAcompanhamento(r, cli, proc.NumeroCNJ),
 		"permiteAgenda":      cli.AgendaHabilitada || user.IsAdmin(),
 		"permiteGED":         permiteGED,
 		"documentosGed":      docsGed,

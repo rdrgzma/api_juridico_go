@@ -42,6 +42,7 @@ type ProcessoJuridico struct {
 	Observacoes          string     `json:"observacoes" db:",default"`
 	NotificarAdvogado    bool       `json:"notificar_advogado" db:"notificar_advogado"`
 	NotificarCliente     bool       `json:"notificar_cliente" db:"notificar_cliente"`
+	AcompanhadoDesdeEm   *time.Time `json:"acompanhado_desde_em"`
 	UltimoSincronizadoEm *time.Time `json:"ultimo_sincronizado_em"`
 	CreatedAt            time.Time  `json:"created_at"`
 	UpdatedAt            time.Time  `json:"updated_at"`

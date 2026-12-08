@@ -2,6 +2,14 @@
 
 Todas as mudanças notáveis deste projeto são versionadas com Semantic Versioning (`VERSION`) e implantadas automaticamente pelo pipeline CI/CD em `.github/workflows/`.
 
+## [2.2.0] — 2026-12-08
+### Rastreabilidade, Ficha do Processo, Resiliência CNJ, Cobertura Documental e Acompanhamento
+- **Rastreabilidade da consulta** (`Sprint 1`): distinção entre último movimento, última coleta bem-sucedida (`Data da coleta indisponível` para legados), horário da consulta atual, resumo de obtenção (inclusive respostas mistas), estados comprovados por fonte (`MNI`, `DataJud`, `DJEN`) e selo `Atualização agendada` somente após confirmação na fila.
+- **Ficha do Processo compartilhada** (`Sprint 2`): componente único `FichaProcesso.tsx` para `/portal/web/processos` e `/portal/processos/{id}` com agrupamento por dia, filtros locais, origem de partes cadastradas pelo escritório, supressão de `— × —` e explicações locais revisáveis (`Conclusão para despacho` vs `Despacho proferido`, `Expedição de documento`, `Decurso de prazo`).
+- **Resiliência da fila CNJ & snapshots** (`Sprint 3`): métricas agregadas no Admin (`execucoes_fila_cnj`), proteção contra gravações fora de ordem e downgrades parciais, `singleflight` MNI isolado por escritório/credencial, teto de execução abaixo da trava do scheduler e respeito a `Retry-After`.
+- **Cobertura documental e piloto TJRS** (`Sprint 4`): seções `Decisões do processo` e `Outros documentos` (GED + peças confirmadas), vínculo apenas por identificador oficial/referência explícita (removida aproximação por 72h), diferenciação de ações (`Abrir documento`, `Ver publicação`, `Abrir processo no tribunal`) e autorização estrita no download GED.
+- **Acompanhamento, Situação e Prazos** (`Sprint 5`): botões `Acompanhar processo` / `Parar de acompanhar` com marco inicial (`acompanhado_desde_em`), deduplicação estável de novidades/alertas por e-mail, bloco `Situação do processo` ligado ao evento e pré-preenchimento do calculador de prazos (`/portal/web/prazos`) com confirmação explícita antes de criar compromisso na Agenda. *(Integração WhatsApp documentada como dependência externa futura).*
+
 ## [2.1.1] — 2026-12-06
 ### Correções de Planos, Limites e Perfis de Acesso
 - `handlers/admin/planos/planos.go` e `Admin/Planos.tsx`: ao marcar "Aplicar aos clientes atuais deste plano", o perfil padrão (`Web` / `API` / `Web + API`) passa a ser sincronizado junto com preço, cotas e recursos (`aplicar_perfil_aos_clientes`).

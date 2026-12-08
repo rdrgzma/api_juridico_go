@@ -1,9 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { csrfHeaders } from '../lib/csrf';
 import {
     deveExibirComplemento,
     identificarExplicacaoAto,
     normalizarTextoComparacao,
 } from '../lib/processoExplicacoes';
+import { analisarSituacaoAto } from '../lib/processoSituacao';
 
 export interface FichaParte {
     nome: string;
@@ -89,6 +91,15 @@ export interface FichaDocumentoGed {
     created_at: string;
 }
 
+export interface FichaAcompanhamento {
+    acompanhando: boolean;
+    processo_id?: number;
+    acompanhado_desde_em?: string;
+    alertas_habilitados?: boolean;
+    notificar_advogado?: boolean;
+    notificar_cliente?: boolean;
+}
+
 interface Props {
     processo: FichaProcessoDados;
     consultadoEm?: string;
@@ -96,6 +107,7 @@ interface Props {
     avisos?: string[];
     rastreabilidade?: FichaRastreabilidade | null;
     documentosGed?: FichaDocumentoGed[];
+    acompanhamento?: FichaAcompanhamento | null;
     permiteAgenda?: boolean;
     onAgendar?: (mov: FichaMovimentacao) => void;
     onComentar?: (mov: FichaMovimentacao) => void;
@@ -215,6 +227,7 @@ export default function FichaProcesso({
     avisos = [],
     rastreabilidade,
     documentosGed = [],
+    acompanhamento: acompanhamentoInicial = null,
     permiteAgenda = false,
     onAgendar,
     onComentar,
@@ -224,6 +237,41 @@ export default function FichaProcesso({
     const [filtro, setFiltro] = useState<FiltroTimeline>('todos');
     const [busca, setBusca] = useState('');
     const [explicacoesAbertas, setExplicacoesAbertas] = useState<Record<string, boolean>>({});
+    const [acomp, setAcomp] = useState<FichaAcompanhamento | null>(acompanhamentoInicial);
+    const [acompLoading, setAcompLoading] = useState(false);
+    const [acompErro, setAcompErro] = useState<string | null>(null);
+
+    useEffect(() => {
+        setAcomp(acompanhamentoInicial);
+    }, [acompanhamentoInicial]);
+
+    async function handleToggleAcompanhamento() {
+        setAcompErro(null);
+        setAcompLoading(true);
+        const parar = Boolean(acomp?.acompanhando);
+        const url = parar
+            ? '/portal/web/processos/parar-acompanhar'
+            : '/portal/web/processos/acompanhar';
+        try {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: csrfHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ numero: processo.numero }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                setAcompErro(data?.erro?.mensagem || 'Não foi possível atualizar o acompanhamento.');
+                return;
+            }
+            if (data?.acompanhamento) {
+                setAcomp(data.acompanhamento);
+            }
+        } catch {
+            setAcompErro('Erro de comunicação ao atualizar acompanhamento.');
+        } finally {
+            setAcompLoading(false);
+        }
+    }
 
     const tituloVisivel = limparTituloPlaceholder(processo.titulo);
 
@@ -304,6 +352,39 @@ export default function FichaProcesso({
         }
         return Array.from(mapa.values()).sort((a, b) => b.chave.localeCompare(a.chave));
     }, [itensFiltrados]);
+
+    const primeiroEvento = useMemo(() => {
+        if (gruposPorDia.length === 0 || gruposPorDia[0].itens.length === 0) return null;
+        const g = gruposPorDia[0];
+        const m = g.itens[0];
+        return {
+            chave: `ato-${g.chave}-${m.id ?? 0}`,
+            mov: m,
+        };
+    }, [gruposPorDia]);
+
+    const situacao = useMemo(() => {
+        const refMov = primeiroEvento?.mov ?? itensTimeline[0];
+        return analisarSituacaoAto(refMov?.descricao, refMov?.complemento, refMov?.data_formatada);
+    }, [primeiroEvento, itensTimeline]);
+
+    const providenciasAdvogado = useMemo(
+        () => itensTimeline.filter((m) => (m.fonte || '').toLowerCase() === 'manual').slice(0, 3),
+        [itensTimeline],
+    );
+
+    const urlCalculadorPrazo = useMemo(() => {
+        if (!situacao.prazoDetectado || situacao.prazoDetectado.tipo !== 'prazo_processual') {
+            return '';
+        }
+        const qs = new URLSearchParams();
+        if (situacao.prazoDetectado.dataISO) qs.set('data', situacao.prazoDetectado.dataISO);
+        if (situacao.prazoDetectado.dias) qs.set('dias', String(situacao.prazoDetectado.dias));
+        if (processo.tribunal) qs.set('tribunal', processo.tribunal);
+        if (processo.numero) qs.set('cnj', processo.numero);
+        if (primeiroEvento?.mov?.descricao) qs.set('descricao', primeiroEvento.mov.descricao.slice(0, 80));
+        return `/portal/web/prazos?${qs.toString()}`;
+    }, [situacao.prazoDetectado, processo.tribunal, processo.numero, primeiroEvento]);
 
     const ultimoMovData =
         processo.data_ultima_movimentacao_formatada || itensTimeline[0]?.data_formatada || 'Não informado';
@@ -469,6 +550,34 @@ export default function FichaProcesso({
                                 Abrir processo no tribunal ↗
                             </a>
                         )}
+                        <div className="mt-2 flex flex-wrap items-center gap-2 sm:justify-end">
+                            <button
+                                type="button"
+                                disabled={acompLoading}
+                                onClick={handleToggleAcompanhamento}
+                                className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold transition disabled:opacity-50 ${
+                                    acomp?.acompanhando
+                                        ? 'border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                                        : 'bg-emerald-600 text-white hover:bg-emerald-500'
+                                }`}
+                            >
+                                {acompLoading
+                                    ? 'Salvando...'
+                                    : acomp?.acompanhando
+                                      ? 'Parar de acompanhar'
+                                      : 'Acompanhar processo'}
+                            </button>
+                        </div>
+                        {acomp?.acompanhando && (
+                            <p className="mt-1 text-[10px] text-emerald-700">
+                                Alertas por e-mail ativos
+                                {acomp.acompanhado_desde_em
+                                    ? ` desde ${formatarDataHoraBR(acomp.acompanhado_desde_em)}`
+                                    : ''}
+                                {!acomp.alertas_habilitados ? ' (ative o envio em /portal/alertas)' : ''}
+                            </p>
+                        )}
+                        {acompErro && <p className="mt-1 text-[10px] text-rose-700">{acompErro}</p>}
                     </div>
                 </div>
 
@@ -634,6 +743,67 @@ export default function FichaProcesso({
                             </ul>
                         </div>
                     )}
+            </div>
+
+            {/* Situação do processo: resumo ligado ao evento, providências do advogado vs sugestões do sistema */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <h3 className="text-sm font-semibold text-slate-900">Situação do processo</h3>
+                        <p className="mt-0.5 text-xs text-slate-700">{situacao.resumoCurto}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {primeiroEvento && (
+                            <a
+                                href={`#${primeiroEvento.chave}`}
+                                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                            >
+                                Ver evento que sustenta ↓
+                            </a>
+                        )}
+                        {urlCalculadorPrazo && (
+                            <a
+                                href={urlCalculadorPrazo}
+                                className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
+                            >
+                                Abrir calculador de prazos ({situacao.prazoDetectado?.dias}d) ↗
+                            </a>
+                        )}
+                    </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
+                    <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
+                        <p className="text-[11px] font-semibold text-indigo-900">
+                            Sugestão do sistema (regra revisável)
+                        </p>
+                        <p className="mt-1 text-indigo-950">{situacao.sugestaoSistema}</p>
+                        {situacao.prazoDetectado && (
+                            <p className="mt-1.5 inline-block rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                {situacao.prazoDetectado.rotulo}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                        <p className="text-[11px] font-semibold text-slate-800">
+                            Providências cadastradas pelo advogado ({providenciasAdvogado.length})
+                        </p>
+                        {providenciasAdvogado.length === 0 ? (
+                            <p className="mt-1 text-slate-500">
+                                Nenhuma providência manual registrada pelo escritório neste processo.
+                            </p>
+                        ) : (
+                            <ul className="mt-1 space-y-1">
+                                {providenciasAdvogado.map((p, idx) => (
+                                    <li key={idx} className="text-slate-700">
+                                        <span className="font-medium">{p.data_formatada}</span> · {p.descricao}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                </div>
             </div>
 
             {timelineBefore}
@@ -873,6 +1043,7 @@ export default function FichaProcesso({
                                         return (
                                             <div
                                                 key={chaveItem}
+                                                id={`ato-${chaveItem}`}
                                                 className={`rounded-xl border p-3 text-xs ${
                                                     ehAud
                                                         ? 'border-rose-200 bg-rose-50/50'

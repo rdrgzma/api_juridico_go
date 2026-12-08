@@ -210,7 +210,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	origem := strings.ToLower(strings.TrimSpace(input.Origem))
-	if origem != "movimentacao" {
+	if origem != "movimentacao" && origem != "calculador_prazos" {
 		origem = "manual"
 	}
 

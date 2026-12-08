@@ -142,8 +142,12 @@ func EnfileirarAlertasDeMovimentacoes(ctx context.Context, proc *models.Processo
 		if mov.ID <= 0 {
 			continue
 		}
-		// Na 1ª carga histórica do processo, evita disparar centenas de andamentos antigos de anos anteriores
+		// Na 1ª carga histórica do processo ou quando houver marco inicial de acompanhamento,
+		// evita disparar alertas para atos históricos anteriores ao acompanhamento.
 		if primeiraCarga && mov.DataMovimento != nil && mov.DataMovimento.Before(corteHistorico) {
+			continue
+		}
+		if proc.AcompanhadoDesdeEm != nil && mov.DataMovimento != nil && mov.DataMovimento.Before(proc.AcompanhadoDesdeEm.Add(-24*time.Hour)) {
 			continue
 		}
 

@@ -38,4 +38,5 @@ var All = []db.Migration{
 	{Name: "2026_12_07_000030_create_alertas_processuais", Run: createAlertasProcessuais},
 	{Name: "2026_12_07_000031_add_smtp_config_sistema_e_clientes", Run: addSmtpConfigSistemaEClientes},
 	{Name: "2026_12_08_000032_create_metricas_fila_cnj", Run: createMetricasFilaCNJ},
+	{Name: "2026_12_08_000033_add_acompanhado_desde_em_processos", Run: addAcompanhadoDesdeEmProcessos},
 }

@@ -152,6 +152,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	webArea.Post("/processos/validar-cnj", portalweb.ValidarCNJ).Name("portal.web.processos.validar")
 	webArea.Post("/processos/existe", portalweb.VerificarExiste).Name("portal.web.processos.existe")
 	webArea.Post("/processos/consultar", portalweb.ConsultarProcesso).Timeout(30 * time.Second).Name("portal.web.processos.consultar")
+	webArea.Post("/processos/acompanhar", portalweb.AcompanharProcesso).Name("portal.web.processos.acompanhar")
+	webArea.Post("/processos/parar-acompanhar", portalweb.PararAcompanhamentoProcesso).Name("portal.web.processos.parar_acompanhar")
 	webArea.Get("/oab", portalweb.OABPage).Name("portal.web.oab")
 	webArea.Post("/oab/processos", portalweb.BuscarProcessosOAB).Name("portal.web.oab.processos")
 	webArea.Post("/oab/publicacoes", portalweb.BuscarPublicacoesOAB).Name("portal.web.oab.publicacoes")
