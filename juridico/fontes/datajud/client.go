@@ -154,6 +154,9 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 			if ultimaResp != nil && ultimaResp.RetryAfter() > 0 {
 				pausa = time.Duration(ultimaResp.RetryAfter()) * time.Second
 			}
+			if deadline, ok := ctx.Deadline(); ok && pausa >= time.Until(deadline) {
+				break
+			}
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
@@ -166,10 +169,11 @@ func (c *ClienteDataJud) ConsultarProcesso(ctx context.Context, numero string) (
 	}
 
 	if ultimaResp != nil && ultimaResp.StatusCode == http.StatusTooManyRequests {
-		return nil, domain.NovoErroAPI(
+		return nil, domain.NovoErroComRetry(
 			http.StatusServiceUnavailable,
 			"fonte_sobrecarregada",
 			fmt.Sprintf("O DataJud/CNJ (%s) está com a fila de pesquisas lotada no momento (HTTP 429).", procCNJ.Tribunal),
+			ultimaResp.RetryAfter(),
 		)
 	}
 

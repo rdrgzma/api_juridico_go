@@ -37,14 +37,43 @@ interface Evento {
     detalhe: string;
 }
 
+interface FilaCNJMetricas {
+    origem?: string;
+    ultima_execucao_em?: string;
+    duracao_ms: number;
+    itens_processados: number;
+    itens_concluidos: number;
+    itens_reagendados: number;
+    itens_com_erro: number;
+    pendentes_restantes: number;
+    idade_mais_antigo_seg: number;
+    ultimo_erro?: string;
+}
+
 interface Props {
     stats: Stats;
     topClientes: TopCliente[];
     consumo14Dias: DiaConsumo[];
     eventosRecentes: Evento[];
+    filaCNJMetricas?: FilaCNJMetricas;
 }
 
-export default function Dashboard({ stats, topClientes, consumo14Dias, eventosRecentes }: Props) {
+function formatarIdadeSeg(seg: number): string {
+    if (!seg || seg <= 0) return '—';
+    if (seg < 60) return `${seg}s`;
+    const min = Math.floor(seg / 60);
+    if (min < 60) return `${min}m`;
+    const h = Math.floor(min / 60);
+    return `${h}h ${min % 60}m`;
+}
+
+export default function Dashboard({
+    stats,
+    topClientes,
+    consumo14Dias,
+    eventosRecentes,
+    filaCNJMetricas,
+}: Props) {
     const page = usePage<{
         appBuild?: {
             versao?: string;
@@ -216,6 +245,73 @@ export default function Dashboard({ stats, topClientes, consumo14Dias, eventosRe
                         </div>
                     </section>
                 </div>
+
+                {/* Saúde da Fila de Sincronização CNJ (dados agregados sem PII) */}
+                {filaCNJMetricas && (
+                    <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                            <div>
+                                <h2 className="text-sm font-semibold text-slate-900">
+                                    Fila de Sincronização CNJ / DataJud
+                                </h2>
+                                <p className="text-xs text-slate-500">
+                                    Contadores agregados da última execução e pendências atuais (sem dados de partes ou credenciais).
+                                </p>
+                            </div>
+                            <span className="text-xs text-slate-500">
+                                Última execução:{' '}
+                                <strong className="text-slate-800">
+                                    {filaCNJMetricas.ultima_execucao_em
+                                        ? `${new Date(filaCNJMetricas.ultima_execucao_em).toLocaleString('pt-BR')} (${filaCNJMetricas.duracao_ms} ms)`
+                                        : 'Ainda não executada'}
+                                </strong>
+                            </span>
+                        </div>
+                        <div className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-6">
+                            <div className="rounded-xl bg-slate-50 p-3">
+                                <p className="text-slate-500">Processados</p>
+                                <p className="mt-1 text-lg font-bold text-slate-900">
+                                    {filaCNJMetricas.itens_processados}
+                                </p>
+                            </div>
+                            <div className="rounded-xl bg-emerald-50 p-3">
+                                <p className="text-emerald-700">Concluídos</p>
+                                <p className="mt-1 text-lg font-bold text-emerald-900">
+                                    {filaCNJMetricas.itens_concluidos}
+                                </p>
+                            </div>
+                            <div className="rounded-xl bg-amber-50 p-3">
+                                <p className="text-amber-800">Reagendados</p>
+                                <p className="mt-1 text-lg font-bold text-amber-950">
+                                    {filaCNJMetricas.itens_reagendados}
+                                </p>
+                            </div>
+                            <div className="rounded-xl bg-rose-50 p-3">
+                                <p className="text-rose-700">Com Erro</p>
+                                <p className="mt-1 text-lg font-bold text-rose-900">
+                                    {filaCNJMetricas.itens_com_erro}
+                                </p>
+                            </div>
+                            <div className="rounded-xl bg-indigo-50 p-3">
+                                <p className="text-indigo-700">Pendentes</p>
+                                <p className="mt-1 text-lg font-bold text-indigo-950">
+                                    {filaCNJMetricas.pendentes_restantes}
+                                </p>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 p-3">
+                                <p className="text-slate-500">Mais antigo</p>
+                                <p className="mt-1 text-lg font-bold text-slate-900">
+                                    {formatarIdadeSeg(filaCNJMetricas.idade_mais_antigo_seg)}
+                                </p>
+                            </div>
+                        </div>
+                        {filaCNJMetricas.ultimo_erro && (
+                            <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-900">
+                                Último motivo registrado: {filaCNJMetricas.ultimo_erro}
+                            </p>
+                        )}
+                    </section>
+                )}
 
                 {/* Auditoria recente */}
                 <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

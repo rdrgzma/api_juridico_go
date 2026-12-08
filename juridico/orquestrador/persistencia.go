@@ -44,22 +44,86 @@ func safeDBExec(fn func()) {
 }
 
 func (s *SQLitePersistencia) SalvarSnapshot(ctx context.Context, proc *domain.Processo, temDataJud bool) {
-	if s == nil || ctx == nil || proc == nil || strings.TrimSpace(proc.NumeroDigitos) == "" {
-		return
-	}
-	raw, err := json.Marshal(proc)
-	if err != nil {
-		return
-	}
-	djFlag := 0
-	if temDataJud {
-		djFlag = 1
-	}
-	now := time.Now().UTC()
+	_ = s.SalvarSnapshotComColeta(ctx, proc, temDataJud, time.Now().UTC())
+}
 
+// SalvarSnapshotComColeta persiste o snapshot protegendo contra gravações fora de ordem
+// (coletadoEm mais antigo que atualizado_em já salvo) e contra respostas parciais.
+func (s *SQLitePersistencia) SalvarSnapshotComColeta(ctx context.Context, proc *domain.Processo, temDataJud bool, coletadoEm time.Time) error {
+	if s == nil || ctx == nil || proc == nil || strings.TrimSpace(proc.NumeroDigitos) == "" {
+		return nil
+	}
+	if coletadoEm.IsZero() {
+		coletadoEm = time.Now().UTC()
+	} else {
+		coletadoEm = coletadoEm.UTC()
+	}
+
+	var opErr error
 	safeDBExec(func() {
-		// Nunca sobrescreve um snapshot rico do DataJud (tem_datajud=1) com um snapshot parcial somente do DJEN (tem_datajud=0)
-		_, _ = db.Exec(ctx, `
+		type existingRow struct {
+			PayloadJSON  string    `db:"payload_json"`
+			TemDataJud   int       `db:"tem_datajud"`
+			AtualizadoEm time.Time `db:"atualizado_em"`
+		}
+		rows, err := db.Select[existingRow](ctx, `
+			SELECT payload_json, tem_datajud, atualizado_em
+			FROM cache_processos_cnj
+			WHERE numero_digitos = ?
+			LIMIT 1
+		`, proc.NumeroDigitos)
+		if err == nil && len(rows) > 0 {
+			ex := rows[0]
+			// 1. Protege contra gravação fora de ordem (coleta mais antiga chegando depois)
+			if !ex.AtualizadoEm.IsZero() && coletadoEm.Before(ex.AtualizadoEm.UTC()) {
+				return
+			}
+			// 2. Nunca sobrescreve histórico DataJud com resposta parcial somente do DJEN
+			if ex.TemDataJud == 1 && !temDataJud {
+				return
+			}
+			// 3. Protege contra downgrade parcial quando ambos são DataJud
+			if ex.TemDataJud == 1 && temDataJud && ex.PayloadJSON != "" {
+				var exProc domain.Processo
+				if uErr := json.Unmarshal([]byte(ex.PayloadJSON), &exProc); uErr == nil {
+					// Se a nova resposta tem menos movimentações E última movimentação mais antiga, rejeita downgrade
+					if len(proc.Movimentacoes) < len(exProc.Movimentacoes) &&
+						exProc.DataUltimaMovimentacao != "" &&
+						(proc.DataUltimaMovimentacao == "" || proc.DataUltimaMovimentacao < exProc.DataUltimaMovimentacao) {
+						return
+					}
+					// Preserva publicações DJEN já coletadas se a atualização em background trouxe apenas DataJud
+					if len(proc.Publicacoes) == 0 && len(exProc.Publicacoes) > 0 {
+						cp := *proc
+						cp.Publicacoes = exProc.Publicacoes
+						cp.Totais.Publicacoes = len(exProc.Publicacoes)
+						temComunica := false
+						for _, f := range cp.Fontes {
+							if f == string(domain.FonteComunica) {
+								temComunica = true
+								break
+							}
+						}
+						if !temComunica {
+							cp.Fontes = append(append([]string(nil), cp.Fontes...), string(domain.FonteComunica))
+						}
+						proc = &cp
+					}
+				}
+			}
+		}
+
+		raw, mErr := json.Marshal(proc)
+		if mErr != nil {
+			opErr = mErr
+			return
+		}
+		djFlag := 0
+		if temDataJud {
+			djFlag = 1
+		}
+
+		_, execErr := db.Exec(ctx, `
 			INSERT INTO cache_processos_cnj (numero_digitos, numero_formatado, tribunal, payload_json, tem_datajud, atualizado_em)
 			VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT(numero_digitos) DO UPDATE SET
@@ -69,8 +133,10 @@ func (s *SQLitePersistencia) SalvarSnapshot(ctx context.Context, proc *domain.Pr
 				tem_datajud      = excluded.tem_datajud,
 				atualizado_em    = excluded.atualizado_em
 			WHERE excluded.tem_datajud = 1 OR cache_processos_cnj.tem_datajud = 0
-		`, proc.NumeroDigitos, proc.Numero, proc.Tribunal, string(raw), djFlag, now)
+		`, proc.NumeroDigitos, proc.Numero, proc.Tribunal, string(raw), djFlag, coletadoEm)
+		opErr = execErr
 	})
+	return opErr
 }
 
 func (s *SQLitePersistencia) ObterSnapshot(ctx context.Context, numeroDigitos string) (*domain.Processo, time.Time, bool, bool) {
@@ -121,11 +187,25 @@ func (s *SQLitePersistencia) ObterSnapshot(ctx context.Context, numeroDigitos st
 }
 
 func (s *SQLitePersistencia) EnfileirarRetry(ctx context.Context, numeroDigitos, numeroFormatado, tribunal, motivo string) bool {
+	return s.EnfileirarRetryComEspera(ctx, numeroDigitos, numeroFormatado, tribunal, motivo, 0)
+}
+
+func (s *SQLitePersistencia) EnfileirarRetryComEspera(ctx context.Context, numeroDigitos, numeroFormatado, tribunal, motivo string, retryAfterSeg int) bool {
 	if s == nil || ctx == nil || strings.TrimSpace(numeroDigitos) == "" {
 		return false
 	}
 	now := time.Now().UTC()
-	proxima := now.Add(90 * time.Second)
+	espera := 90 * time.Second
+	if retryAfterSeg > 0 {
+		ra := time.Duration(retryAfterSeg) * time.Second
+		if ra > time.Hour {
+			ra = time.Hour
+		}
+		if ra > espera {
+			espera = ra
+		}
+	}
+	proxima := now.Add(espera)
 	if len(motivo) > 400 {
 		motivo = motivo[:400]
 	}
@@ -137,6 +217,10 @@ func (s *SQLitePersistencia) EnfileirarRetry(ctx context.Context, numeroDigitos,
 				(numero_digitos, numero_formatado, tribunal, tentativas, proxima_tentativa_em, ultimo_erro, criado_em, atualizado_em)
 			VALUES (?, ?, ?, 0, ?, ?, ?, ?)
 			ON CONFLICT(numero_digitos) DO UPDATE SET
+				proxima_tentativa_em = CASE
+					WHEN excluded.proxima_tentativa_em > fila_sincronizacao_cnj.proxima_tentativa_em THEN excluded.proxima_tentativa_em
+					ELSE fila_sincronizacao_cnj.proxima_tentativa_em
+				END,
 				ultimo_erro   = excluded.ultimo_erro,
 				atualizado_em = excluded.atualizado_em
 		`, numeroDigitos, numeroFormatado, tribunal, proxima, motivo, now, now)
@@ -171,13 +255,17 @@ func ListarRetriesVencidos(ctx context.Context, limite int) ([]FilaRetryCNJ, err
 }
 
 func ReagendarOuExpirarRetry(ctx context.Context, item FilaRetryCNJ, motivo string) {
+	_, _, _ = ReagendarOuExpirarRetryComEspera(ctx, item, motivo, 0)
+}
+
+func ReagendarOuExpirarRetryComEspera(ctx context.Context, item FilaRetryCNJ, motivo string, retryAfterSeg int) (reagendado bool, expirou bool, err error) {
 	novasTentativas := item.Tentativas + 1
 	if novasTentativas >= 10 {
-		_, _ = db.Exec(ctx, `DELETE FROM fila_sincronizacao_cnj WHERE id = ?`, item.ID)
-		return
+		_, err = db.Exec(ctx, `DELETE FROM fila_sincronizacao_cnj WHERE id = ?`, item.ID)
+		return false, true, err
 	}
 
-	// Backoff progressivo: 2m -> 5m -> 15m -> 30m -> 60m
+	// Backoff progressivo: 2m -> 5m -> 15m -> 30m -> 60m (respeitando Retry-After quando maior)
 	var espera time.Duration
 	switch {
 	case novasTentativas <= 1:
@@ -191,14 +279,144 @@ func ReagendarOuExpirarRetry(ctx context.Context, item FilaRetryCNJ, motivo stri
 	default:
 		espera = 60 * time.Minute
 	}
+	if retryAfterSeg > 0 {
+		ra := time.Duration(retryAfterSeg) * time.Second
+		if ra > 2*time.Hour {
+			ra = 2 * time.Hour
+		}
+		if ra > espera {
+			espera = ra
+		}
+	}
 
 	now := time.Now().UTC()
 	if len(motivo) > 400 {
 		motivo = motivo[:400]
 	}
-	_, _ = db.Exec(ctx, `
+	_, err = db.Exec(ctx, `
 		UPDATE fila_sincronizacao_cnj
 		SET tentativas = ?, proxima_tentativa_em = ?, ultimo_erro = ?, atualizado_em = ?
 		WHERE id = ?
 	`, novasTentativas, now.Add(espera), motivo, now, item.ID)
+	return err == nil, false, err
+}
+
+type ExecucaoFilaCNJMetricas struct {
+	Origem             string `json:"origem" db:"origem"`
+	UltimaExecucaoEm   string `json:"ultima_execucao_em" db:"finalizada_em"`
+	DuracaoMs          int64  `json:"duracao_ms" db:"duracao_ms"`
+	ItensProcessados   int    `json:"itens_processados" db:"itens_processados"`
+	ItensConcluidos    int    `json:"itens_concluidos" db:"itens_concluidos"`
+	ItensReagendados   int    `json:"itens_reagendados" db:"itens_reagendados"`
+	ItensComErro       int    `json:"itens_com_erro" db:"itens_com_erro"`
+	PendentesRestantes int    `json:"pendentes_restantes" db:"pendentes_restantes"`
+	IdadeMaisAntigoSeg int64  `json:"idade_mais_antigo_seg" db:"idade_mais_antigo_seg"`
+	UltimoErro         string `json:"ultimo_erro" db:"ultimo_erro"`
+}
+
+func RegistrarExecucaoFilaCNJ(
+	ctx context.Context,
+	origem string,
+	iniciadaEm time.Time,
+	finalizadaEm time.Time,
+	processados int,
+	concluidos int,
+	reagendados int,
+	comErro int,
+	ultimoErro string,
+) (int, int64) {
+	if ctx == nil {
+		return 0, 0
+	}
+	if origem == "" {
+		origem = "scheduler"
+	}
+	if len(ultimoErro) > 300 {
+		ultimoErro = ultimoErro[:300]
+	}
+
+	pendentes, idadeSeg := ObterPendenciasFilaCNJ(ctx)
+	durMs := finalizadaEm.Sub(iniciadaEm).Milliseconds()
+	if durMs < 0 {
+		durMs = 0
+	}
+
+	safeDBExec(func() {
+		_, _ = db.Exec(ctx, `
+			INSERT INTO execucoes_fila_cnj
+				(origem, iniciada_em, finalizada_em, duracao_ms, itens_processados, itens_concluidos, itens_reagendados, itens_com_erro, pendentes_restantes, idade_mais_antigo_seg, ultimo_erro)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, origem, iniciadaEm.UTC(), finalizadaEm.UTC(), durMs, processados, concluidos, reagendados, comErro, pendentes, idadeSeg, ultimoErro)
+	})
+	return pendentes, idadeSeg
+}
+
+func ObterPendenciasFilaCNJ(ctx context.Context) (pendentes int, idadeMaisAntigoSeg int64) {
+	if ctx == nil {
+		return 0, 0
+	}
+	type row struct {
+		Total      int        `db:"total"`
+		MaisAntigo *time.Time `db:"mais_antigo"`
+	}
+	var rows []row
+	safeDBExec(func() {
+		rows, _ = db.Select[row](ctx, `
+			SELECT COUNT(*) AS total, MIN(criado_em) AS mais_antigo
+			FROM fila_sincronizacao_cnj
+		`)
+	})
+	if len(rows) == 0 {
+		return 0, 0
+	}
+	pendentes = rows[0].Total
+	if rows[0].MaisAntigo != nil && !rows[0].MaisAntigo.IsZero() {
+		idade := int64(time.Since(rows[0].MaisAntigo.UTC()).Seconds())
+		if idade > 0 {
+			idadeMaisAntigoSeg = idade
+		}
+	}
+	return pendentes, idadeMaisAntigoSeg
+}
+
+func ObterResumoFilaCNJAdmin(ctx context.Context) ExecucaoFilaCNJMetricas {
+	pendentes, idadeSeg := ObterPendenciasFilaCNJ(ctx)
+	res := ExecucaoFilaCNJMetricas{
+		PendentesRestantes: pendentes,
+		IdadeMaisAntigoSeg: idadeSeg,
+	}
+	if ctx == nil {
+		return res
+	}
+	type execRow struct {
+		Origem           string    `db:"origem"`
+		FinalizadaEm     time.Time `db:"finalizada_em"`
+		DuracaoMs        int64     `db:"duracao_ms"`
+		ItensProcessados int       `db:"itens_processados"`
+		ItensConcluidos  int       `db:"itens_concluidos"`
+		ItensReagendados int       `db:"itens_reagendados"`
+		ItensComErro     int       `db:"itens_com_erro"`
+		UltimoErro       string    `db:"ultimo_erro"`
+	}
+	var rows []execRow
+	safeDBExec(func() {
+		rows, _ = db.Select[execRow](ctx, `
+			SELECT origem, finalizada_em, duracao_ms, itens_processados, itens_concluidos, itens_reagendados, itens_com_erro, ultimo_erro
+			FROM execucoes_fila_cnj
+			ORDER BY id DESC
+			LIMIT 1
+		`)
+	})
+	if len(rows) > 0 {
+		r := rows[0]
+		res.Origem = r.Origem
+		res.UltimaExecucaoEm = r.FinalizadaEm.UTC().Format(time.RFC3339)
+		res.DuracaoMs = r.DuracaoMs
+		res.ItensProcessados = r.ItensProcessados
+		res.ItensConcluidos = r.ItensConcluidos
+		res.ItensReagendados = r.ItensReagendados
+		res.ItensComErro = r.ItensComErro
+		res.UltimoErro = r.UltimoErro
+	}
+	return res
 }

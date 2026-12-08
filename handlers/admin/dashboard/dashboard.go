@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/juridico/apikey"
+	"app/juridico/orquestrador"
 	"app/models"
 )
 
@@ -141,5 +142,6 @@ func Show(r *web.Request) *web.Response {
 		"topClientes":     topClientes,
 		"consumo14Dias":   consumo14Dias,
 		"eventosRecentes": eventosRecentes,
+		"filaCNJMetricas": orquestrador.ObterResumoFilaCNJAdmin(r),
 	})
 }

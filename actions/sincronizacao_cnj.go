@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -49,56 +50,134 @@ func SincronizarMovimentacoesGlobalPorCNJ(ctx context.Context, apiProc *domain.P
 // ProcessarFilaSincronizacaoCNJ consome itens pendentes na fila_sincronizacao_cnj (gerados quando
 // um tribunal responde HTTP 429 ou timeout no DataJud), consultando em lote por tribunal (`terms`).
 func ProcessarFilaSincronizacaoCNJ(ctx context.Context, limite int) (verificados int, sincronizados int, reagendados int) {
+	res := ProcessarFilaSincronizacaoCNJComMetricas(ctx, limite, "manual")
+	return res.ItensProcessados, res.ItensConcluidos, res.ItensReagendados
+}
+
+func ProcessarFilaSincronizacaoCNJComMetricas(ctx context.Context, limite int, origem string) orquestrador.ExecucaoFilaCNJMetricas {
+	inicio := time.Now().UTC()
 	if limite <= 0 {
 		limite = 100
 	}
 	svcs := services.From(ctx)
 	if svcs == nil || svcs.DataJud == nil || svcs.Cache == nil {
-		return 0, 0, 0
+		return orquestrador.ExecucaoFilaCNJMetricas{Origem: origem}
 	}
 
-	pendentes, err := orquestrador.ListarRetriesVencidos(ctx, limite)
-	if err != nil || len(pendentes) == 0 {
-		return 0, 0, 0
+	// Mantém execução abaixo da trava WithoutOverlappingFor(4m) do scheduler
+	ctxRun := ctx
+	var cancel context.CancelFunc
+	const janelaMax = 3*time.Minute + 30*time.Second
+	if dl, ok := ctx.Deadline(); !ok || time.Until(dl) > janelaMax {
+		ctxRun, cancel = context.WithTimeout(ctx, janelaMax)
+		defer cancel()
 	}
-	verificados = len(pendentes)
+
+	pendentes, err := orquestrador.ListarRetriesVencidos(ctxRun, limite)
+	if err != nil {
+		pend, idade := orquestrador.RegistrarExecucaoFilaCNJ(ctx, origem, inicio, time.Now().UTC(), 0, 0, 0, 1, err.Error())
+		return orquestrador.ExecucaoFilaCNJMetricas{
+			Origem:             origem,
+			ItensComErro:       1,
+			PendentesRestantes: pend,
+			IdadeMaisAntigoSeg: idade,
+			UltimoErro:         err.Error(),
+		}
+	}
+	if len(pendentes) == 0 {
+		pend, idade := orquestrador.RegistrarExecucaoFilaCNJ(ctx, origem, inicio, time.Now().UTC(), 0, 0, 0, 0, "")
+		return orquestrador.ExecucaoFilaCNJMetricas{
+			Origem:             origem,
+			PendentesRestantes: pend,
+			IdadeMaisAntigoSeg: idade,
+		}
+	}
 
 	numeros := make([]string, 0, len(pendentes))
 	for _, item := range pendentes {
 		numeros = append(numeros, item.NumeroFormatado)
 	}
 
-	encontrados, errosTrib := svcs.DataJud.ConsultarProcessosLote(ctx, numeros)
+	encontrados, errosItem, errosTrib := svcs.DataJud.ConsultarProcessosLoteDetalhado(ctxRun, numeros)
 	persist := orquestrador.NovaSQLitePersistencia()
 
+	var concluidos, reagendados, comErro int
+	var ultimoErro string
 	for _, item := range pendentes {
+		if ctxRun.Err() != nil {
+			reagendados++
+			ultimoErro = ctxRun.Err().Error()
+			_, _, _ = orquestrador.ReagendarOuExpirarRetryComEspera(context.WithoutCancel(ctx), item, "execução interrompida: "+ctxRun.Err().Error(), 0)
+			continue
+		}
+
 		if proc, ok := encontrados[item.NumeroDigitos]; ok && proc != nil {
+			coleta := time.Now().UTC()
 			svcs.Cache.Definir("datajud:"+item.NumeroDigitos, proc, orquestrador.ValidadeDataJud)
-			svcs.Cache.Definir("datajud_coleta:"+item.NumeroDigitos, time.Now().UTC(), orquestrador.ValidadeDataJud)
+			svcs.Cache.Definir("datajud_coleta:"+item.NumeroDigitos, coleta, orquestrador.ValidadeDataJud)
 			svcs.Cache.Definir("datajud_backoff:"+item.NumeroDigitos, false, 1*time.Millisecond)
-			persist.SalvarSnapshot(ctx, proc, true)
-			persist.RemoverRetry(ctx, item.NumeroDigitos)
-			_ = SincronizarMovimentacoesGlobalPorCNJ(ctx, proc)
-			sincronizados++
+			if errSnap := persist.SalvarSnapshotComColeta(ctxRun, proc, true, coleta); errSnap != nil {
+				comErro++
+				ultimoErro = "erro ao gravar snapshot"
+				_, _, _ = orquestrador.ReagendarOuExpirarRetryComEspera(ctxRun, item, ultimoErro, 0)
+				continue
+			}
+			persist.RemoverRetry(ctxRun, item.NumeroDigitos)
+			_ = SincronizarMovimentacoesGlobalPorCNJ(ctxRun, proc)
+			concluidos++
 			continue
 		}
 
-		if errTrib, falhou := errosTrib[item.Tribunal]; falhou && errTrib != nil {
-			orquestrador.ReagendarOuExpirarRetry(ctx, item, errTrib.Error())
-			reagendados++
+		errAlvo := errosItem[item.NumeroDigitos]
+		if errAlvo == nil {
+			errAlvo = errosTrib[item.Tribunal]
+		}
+		if errAlvo != nil {
+			retryAfterSeg := 0
+			var apiErr *domain.ErroAPI
+			if errors.As(errAlvo, &apiErr) && apiErr.TentarEm > 0 {
+				retryAfterSeg = apiErr.TentarEm
+			}
+			motivo := errAlvo.Error()
+			ultimoErro = motivo
+			reag, exp, _ := orquestrador.ReagendarOuExpirarRetryComEspera(ctxRun, item, motivo, retryAfterSeg)
+			if exp {
+				comErro++
+			} else if reag {
+				reagendados++
+			}
 			continue
 		}
 
-		// Tribunal respondeu 200 OK mas o processo não consta no DataJud (ex: recém-distribuído ou segredo)
+		// Tribunal respondeu 200 OK mas este item específico não consta no retorno do lote
 		if item.Tentativas < 2 {
-			orquestrador.ReagendarOuExpirarRetry(ctx, item, "processo ainda não indexado no DataJud")
-			reagendados++
+			motivo := "processo ausente no lote 200 OK do DataJud"
+			ultimoErro = motivo
+			reag, _, _ := orquestrador.ReagendarOuExpirarRetryComEspera(ctxRun, item, motivo, 0)
+			if reag {
+				reagendados++
+			}
 		} else {
-			persist.RemoverRetry(ctx, item.NumeroDigitos)
+			comErro++
+			ultimoErro = "processo não indexado após 2 tentativas no lote"
+			persist.RemoverRetry(ctxRun, item.NumeroDigitos)
 		}
 	}
 
-	return verificados, sincronizados, reagendados
+	fim := time.Now().UTC()
+	pend, idade := orquestrador.RegistrarExecucaoFilaCNJ(ctx, origem, inicio, fim, len(pendentes), concluidos, reagendados, comErro, ultimoErro)
+	return orquestrador.ExecucaoFilaCNJMetricas{
+		Origem:             origem,
+		UltimaExecucaoEm:   fim.Format(time.RFC3339),
+		DuracaoMs:          fim.Sub(inicio).Milliseconds(),
+		ItensProcessados:   len(pendentes),
+		ItensConcluidos:    concluidos,
+		ItensReagendados:   reagendados,
+		ItensComErro:       comErro,
+		PendentesRestantes: pend,
+		IdadeMaisAntigoSeg: idade,
+		UltimoErro:         ultimoErro,
+	}
 }
 
 // SincronizarCarteirasEmLote executa atualização preventiva em lote (ideal para janela da madrugada)

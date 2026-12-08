@@ -132,10 +132,16 @@ func formatarStatusSaude(trib string, st *estatisticaTribunal) StatusSaudeTribun
 // e executa uma única query `terms` para até 50 processos por requisição, reduzindo em
 // até 98% a disputa por vagas na fila do Elasticsearch do CNJ em relatórios e carteiras.
 func (c *ClienteDataJud) ConsultarProcessosLote(ctx context.Context, numeros []string) (map[string]*domain.Processo, map[string]error) {
+	encontrados, _, errosTribunal := c.ConsultarProcessosLoteDetalhado(ctx, numeros)
+	return encontrados, errosTribunal
+}
+
+func (c *ClienteDataJud) ConsultarProcessosLoteDetalhado(ctx context.Context, numeros []string) (map[string]*domain.Processo, map[string]error, map[string]error) {
 	encontrados := make(map[string]*domain.Processo)
+	errosItem := make(map[string]error)
 	errosTribunal := make(map[string]error)
 	if len(numeros) == 0 {
-		return encontrados, errosTribunal
+		return encontrados, errosItem, errosTribunal
 	}
 
 	porIndice := make(map[string][]*cnj.ProcessoCNJ)
@@ -162,6 +168,9 @@ func (c *ClienteDataJud) ConsultarProcessosLote(ctx context.Context, numeros []s
 			resLote, err := c.consultarChunkIndice(ctx, indice, lote)
 			if err != nil {
 				errosTribunal[lote[0].Tribunal] = err
+				for _, item := range lote {
+					errosItem[item.Digitos] = err
+				}
 				continue
 			}
 			for dig, proc := range resLote {
@@ -170,7 +179,7 @@ func (c *ClienteDataJud) ConsultarProcessosLote(ctx context.Context, numeros []s
 		}
 	}
 
-	return encontrados, errosTribunal
+	return encontrados, errosItem, errosTribunal
 }
 
 func (c *ClienteDataJud) consultarChunkIndice(ctx context.Context, indice string, lote []*cnj.ProcessoCNJ) (map[string]*domain.Processo, error) {
@@ -258,6 +267,9 @@ func (c *ClienteDataJud) consultarChunkIndice(ctx context.Context, indice string
 			if ultimaResp != nil && ultimaResp.RetryAfter() > 0 {
 				pausa = time.Duration(ultimaResp.RetryAfter()) * time.Second
 			}
+			if deadline, ok := ctx.Deadline(); ok && pausa >= time.Until(deadline) {
+				break
+			}
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
@@ -270,8 +282,9 @@ func (c *ClienteDataJud) consultarChunkIndice(ctx context.Context, indice string
 	}
 
 	if ultimaResp != nil && ultimaResp.StatusCode == http.StatusTooManyRequests {
-		return nil, domain.NovoErroAPI(http.StatusServiceUnavailable, "fonte_sobrecarregada",
-			fmt.Sprintf("DataJud/CNJ (%s) com fila lotada no lote (HTTP 429).", tribunalRef))
+		return nil, domain.NovoErroComRetry(http.StatusServiceUnavailable, "fonte_sobrecarregada",
+			fmt.Sprintf("DataJud/CNJ (%s) com fila lotada no lote (HTTP 429).", tribunalRef),
+			ultimaResp.RetryAfter())
 	}
 	return nil, domain.NovoErroAPI(http.StatusServiceUnavailable, "fonte_indisponivel",
 		fmt.Sprintf("DataJud/CNJ (%s) indisponível na consulta em lote.", tribunalRef))

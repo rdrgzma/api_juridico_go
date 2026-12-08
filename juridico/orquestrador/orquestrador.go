@@ -316,7 +316,11 @@ func (o *Orquestrador) ConsultarProcessoDetalhadoRastreado(ctx context.Context, 
 		if err == nil && p != nil {
 			o.cache.Definir(backoffChave, false, 1*time.Millisecond)
 			if o.persistencia != nil {
-				o.persistencia.SalvarSnapshot(ctxBg, p, true)
+				if sq, okSq := o.persistencia.(*SQLitePersistencia); okSq {
+					_ = sq.SalvarSnapshotComColeta(ctxBg, p, true, coleta)
+				} else {
+					o.persistencia.SalvarSnapshot(ctxBg, p, true)
+				}
 				o.persistencia.RemoverRetry(ctxBg, procCNJ.Digitos)
 			}
 		}
@@ -443,10 +447,19 @@ func (o *Orquestrador) ConsultarProcessoDetalhadoRastreado(ctx context.Context, 
 		if djExcedeuOrcamento || errDataJud != nil {
 			if o.persistencia != nil {
 				motivo := "DataJud acima do tempo limite"
+				retryAfterSeg := 0
 				if errDataJud != nil {
 					motivo = errDataJud.Error()
+					var apiErr *domain.ErroAPI
+					if errors.As(errDataJud, &apiErr) && apiErr.TentarEm > 0 {
+						retryAfterSeg = apiErr.TentarEm
+					}
 				}
-				enfileiradoConfirmado = o.persistencia.EnfileirarRetry(ctx, procCNJ.Digitos, procCNJ.Formatado, procCNJ.Tribunal, motivo)
+				if sq, okSq := o.persistencia.(*SQLitePersistencia); okSq {
+					enfileiradoConfirmado = sq.EnfileirarRetryComEspera(ctx, procCNJ.Digitos, procCNJ.Formatado, procCNJ.Tribunal, motivo, retryAfterSeg)
+				} else {
+					enfileiradoConfirmado = o.persistencia.EnfileirarRetry(ctx, procCNJ.Digitos, procCNJ.Formatado, procCNJ.Tribunal, motivo)
+				}
 
 				// Stale-While-Revalidate (Cache L2 SQLite): entrega último snapshot válido salvo localmente
 				if snapL2, atualEm, temDJ, okL2 := o.persistencia.ObterSnapshot(ctx, procCNJ.Digitos); okL2 && snapL2 != nil && (temDJ || len(pubsDJEN) == 0) {
@@ -548,7 +561,11 @@ func (o *Orquestrador) ConsultarProcessoDetalhadoRastreado(ctx context.Context, 
 		o.juntarPublicacoes(&procFinal, pubsDJEN)
 	}
 	if o.persistencia != nil {
-		o.persistencia.SalvarSnapshot(ctx, &procFinal, true)
+		if sq, okSq := o.persistencia.(*SQLitePersistencia); okSq {
+			_ = sq.SalvarSnapshotComColeta(ctx, &procFinal, true, djColetadoEm)
+		} else {
+			o.persistencia.SalvarSnapshot(ctx, &procFinal, true)
+		}
 		o.persistencia.RemoverRetry(ctx, procCNJ.Digitos)
 	}
 	origemDJ := domain.OrigemTempoReal

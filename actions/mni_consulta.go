@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"go.laravel.com/model"
+	"golang.org/x/sync/singleflight"
 
 	"app/juridico/cnj"
 	"app/juridico/domain"
@@ -15,6 +16,8 @@ import (
 	"app/services"
 	"app/support/vault"
 )
+
+var mniSingleflight singleflight.Group
 
 func MontarCredencialExecucaoMNI(ctx context.Context, cred models.CredencialTribunal) (mni.CredencialExecucao, error) {
 	endpoints := mni.ResolverEndpoints(cred.Tribunal, cred.EndpointWSDL)
@@ -111,7 +114,17 @@ func ConsultarProcessoPriorizandoMNIRastreado(
 					Detalhes: errDec.Error(),
 				}
 			} else {
-				procMNI, errCall := svcs.MNI.ConsultarProcesso(ctx, exec, parsed.Formatado)
+				sfKey := fmt.Sprintf("mni:%d:%d:%s", clienteID, cred.ID, parsed.Digitos)
+				valMNI, errCall, _ := mniSingleflight.Do(sfKey, func() (any, error) {
+					return svcs.MNI.ConsultarProcesso(ctx, exec, parsed.Formatado)
+				})
+				var procMNI *domain.Processo
+				if errCall == nil && valMNI != nil {
+					if p, okP := valMNI.(*domain.Processo); okP && p != nil {
+						cp := *p
+						procMNI = &cp
+					}
+				}
 				if errCall == nil && procMNI != nil {
 					avisosDJEN, rastro := svcs.Orquestrador.EnriquecerComDJENECacheRastreado(ctx, procMNI, comPublicacoes)
 					return procMNI, avisosDJEN, rastro, nil

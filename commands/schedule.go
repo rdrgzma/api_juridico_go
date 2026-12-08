@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"go.laravel.com/schedule"
@@ -17,7 +18,17 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 	}).DailyAt("06:00")
 
 	s.Call("processar-fila-retry-cnj", func(ctx context.Context) error {
-		_, _, _ = actions.ProcessarFilaSincronizacaoCNJ(ctx, 100)
+		res := actions.ProcessarFilaSincronizacaoCNJComMetricas(ctx, 100, "scheduler")
+		if res.ItensProcessados > 0 || res.ItensComErro > 0 {
+			slog.InfoContext(ctx, "Fila CNJ processada pelo scheduler",
+				"processados", res.ItensProcessados,
+				"concluidos", res.ItensConcluidos,
+				"reagendados", res.ItensReagendados,
+				"com_erro", res.ItensComErro,
+				"pendentes", res.PendentesRestantes,
+				"duracao_ms", res.DuracaoMs,
+			)
+		}
 		return nil
 	}).EveryFiveMinutes().WithoutOverlappingFor(4 * time.Minute)
 
